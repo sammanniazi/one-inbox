@@ -4,7 +4,7 @@ An AI inbox for a housing society. It reads **WhatsApp text (English, Roman Urdu
 
 | | |
 |---|---|
-| **Live app** | `<add live URL>` (free hosting: the first visit after 15 idle minutes takes about a minute to wake up) |
+| **Live app** | **https://one-inbox-api-production.up.railway.app** (runs without an OpenAI key, see below) |
 | **Video (5 min)** | `<add video link>` |
 | **Test logins** | one per department (below); password sent with the submission |
 | **Accuracy** | 41 eval cases, including 5 real voice notes and photos (prompt v8, `gpt-5.4-mini`): best run 41/41; averaged over 2 runs 97.6% fully correct, 98.8% routing, 99.7% fields, 100% injection flagged, 0 records auto-approved |
@@ -27,7 +27,7 @@ The agent needs an OpenAI API key, which is paid per use. **The live app is depl
 
 The demo video was recorded with my own key, on the real model, with nothing mocked. To try the agent yourself:
 
-- **On the live app:** send me your OpenAI API key privately and I will add it to the deployment (Render → `one-inbox-api` → Environment → `OPENAI_API_KEY`). Messages that already failed can be retried from **All messages**. Remove the key again whenever you like.
+- **On the live app:** send me your OpenAI API key privately and I will add it to the deployment (Railway → `one-inbox-api` → Variables → `OPENAI_API_KEY`). Messages that already failed can be retried from **All messages**. Remove the key again whenever you like.
 - **Locally:** put your key in `.env` as `OPENAI_API_KEY` and follow [Run it](#run-it). The quick demo needs no database at all.
 
 The agent uses `gpt-5.4-mini` for text and images and `gpt-4o-transcribe` for voice notes. One message costs roughly 10–20k tokens, and the full 41-case eval about 700k.
@@ -129,17 +129,17 @@ Full reports: [`evals/results/`](evals/results). The model is set by `OPENAI_MOD
 
 ## MCP server
 
-The agent's tool functions are exposed over MCP (Streamable HTTP) at `POST /mcp` with `Authorization: Bearer $MCP_TOKEN`. It is **one implementation with two transports**.
+The agent's tool functions are exposed over MCP (Streamable HTTP) at `POST /mcp` on the API (`/api/mcp` through the web app, as on the live deployment) with `Authorization: Bearer $MCP_TOKEN`. It is **one implementation with two transports**.
 
 - Read-only tools: `find_plot`, `find_owner`, `find_dealer`, `find_customer`, `get_dues`, `get_payments`
 - `submit_message`: puts a message into the inbox and returns the drafts the agent made. They are still drafts that need staff approval.
 - There is deliberately **no** approve or write-record tool.
 
 ```
-claude mcp add --transport http one-inbox https://<api-host>/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+claude mcp add --transport http one-inbox https://one-inbox-api-production.up.railway.app/api/mcp --header "Authorization: Bearer <MCP_TOKEN>"
 ```
 ```json
-{ "mcpServers": { "one-inbox": { "type": "http", "url": "https://<api-host>/mcp",
+{ "mcpServers": { "one-inbox": { "type": "http", "url": "https://one-inbox-api-production.up.railway.app/api/mcp",
     "headers": { "Authorization": "Bearer <MCP_TOKEN>" } } } }
 ```
 
@@ -178,7 +178,7 @@ npm run eval                                      # accuracy against the real mo
 ```
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, e2e, build and both Docker images.
 
-**Deploy:** API on Render (`render.yaml`, Docker) or any container host. Database on Neon. Web on Vercel (root `apps/web`, env `API_URL=https://<api-host>`). The browser only calls `/api/*` on the web origin, and Next.js rewrites it to the API, so the session cookie stays first-party.
+**Deploy:** the live app runs on Railway as **one container** built from the root `Dockerfile`: `deploy/start.mjs` migrates and seeds the database, then runs the API on `127.0.0.1:4000` and the web app on the public port. The database is Neon, and attachments are kept in Postgres (`ATTACHMENT_STORE=db`) because the container disk is wiped on every deploy. Settings: `DATABASE_URL`, `SEED_USER_PASSWORD`, `SESSION_SECRET`, `MCP_TOKEN`, `WEBHOOK_SECRET`, `WEB_ORIGIN`, `RAILWAY_DOCKERFILE_PATH=Dockerfile`, health check `/api/health`. Two separate services also work (`apps/api/Dockerfile` + `apps/web/Dockerfile`, as in `render.yaml` and Docker Compose). Either way the browser only calls `/api/*` on the web origin and Next.js rewrites it to the API, so the session cookie stays first-party.
 
 ---
 

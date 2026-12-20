@@ -10,7 +10,7 @@
     "build": "npm run build -w @one-inbox/shared && npm run build -w @one-inbox/api && npm run build -w @one-inbox/web",
     "test": "npm test -w @one-inbox/shared --if-present && npm test -w @one-inbox/api",
     "lint": "npm run lint --workspaces --if-present",
-    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/api --noEmit && tsc -p apps/web --noEmit",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/api --noEmit && npm exec -w @one-inbox/web -- next typegen && tsc -p apps/web --noEmit",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:build": "npm run build -w @one-inbox/shared && npm run build -w @one-inbox/api",
