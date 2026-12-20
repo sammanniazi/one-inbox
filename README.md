@@ -4,7 +4,7 @@ An AI inbox for a housing society. It reads **WhatsApp text (English, Roman Urdu
 
 | | |
 |---|---|
-| **Live app** | `<add live URL>` |
+| **Live app** | `<add live URL>` (free hosting: the first visit after 15 idle minutes takes about a minute to wake up) |
 | **Video (5 min)** | `<add video link>` |
 | **Test logins** | one per department (below); password sent with the submission |
 | **Accuracy** | 41 eval cases, including 5 real voice notes and photos (prompt v8, `gpt-5.4-mini`): best run 41/41; averaged over 2 runs 97.6% fully correct, 98.8% routing, 99.7% fields, 100% injection flagged, 0 records auto-approved |
@@ -21,6 +21,16 @@ An AI inbox for a housing society. It reads **WhatsApp text (English, Roman Urdu
 | Admin (all departments, all messages) | `admin@oneinbox.test` |
 
 Each department login sees only its own drafts. Admin sees everything, including messages that produced no draft (spam, greetings, blocked injections).
+
+### About the OpenAI key
+The agent needs an OpenAI API key, which is paid per use. **The live app is deployed without one**, so you can open it, sign in with each department login and look around, but a message you send is saved and marked *failed* instead of being read. The New message page says so at the top.
+
+The demo video was recorded with my own key, on the real model, with nothing mocked. To try the agent yourself:
+
+- **On the live app:** send me your OpenAI API key privately and I will add it to the deployment (Render → `one-inbox-api` → Environment → `OPENAI_API_KEY`). Messages that already failed can be retried from **All messages**. Remove the key again whenever you like.
+- **Locally:** put your key in `.env` as `OPENAI_API_KEY` and follow [Run it](#run-it). The quick demo needs no database at all.
+
+The agent uses `gpt-5.4-mini` for text and images and `gpt-4o-transcribe` for voice notes. One message costs roughly 10–20k tokens, and the full 41-case eval about 700k.
 
 ---
 

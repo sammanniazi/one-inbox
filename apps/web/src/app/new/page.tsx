@@ -37,10 +37,13 @@ function Composer() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Status | null>(null);
   const [pollTick, setPollTick] = useState(0);
+  const [aiReady, setAiReady] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api<Sample[]>("/samples").then(setSamples).catch(() => setSamples([]));
+    // A deployment without an OpenAI key still runs; say so up front instead of after the first failure.
+    api<{ model: string }>("/health").then((h) => setAiReady(h.model !== "not-configured")).catch(() => undefined);
   }, []);
 
   // Poll until the agent has finished with the message.
@@ -97,6 +100,14 @@ function Composer() {
           <h1 className="text-xl font-semibold">New inbound message</h1>
           <p className="text-sm text-gray-500">Paste or upload what arrived. The agent reads it, looks up plots, owners, dealers and dues, and drafts records for review.</p>
         </div>
+
+        {!aiReady && (
+          <div role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+            <strong>AI is not switched on for this deployment.</strong> No OpenAI API key is set on the server, so messages are
+            saved but the agent cannot read them. To try the agent, run the app locally with your own key, or ask for your key
+            to be added here (see the README). Logins, the inbox and review screens all work.
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Message type">
           {MODES.map((m) => (
