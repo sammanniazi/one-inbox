@@ -1,9 +1,12 @@
-# Render Blueprint: API as a Docker web service. Database: Neon (set DATABASE_URL in the dashboard).
-# Web app: deploy apps/web to Vercel (root directory apps/web) with API_URL=https://<this service>.onrender.com
+# Render Blueprint: API + web app as two Docker web services. Database: Neon Postgres.
+# On first sync Render asks for the `sync: false` values. API_URL and WEB_ORIGIN are each other's
+# public https URL (e.g. https://one-inbox-api.onrender.com and https://one-inbox-web.onrender.com).
 services:
   - type: web
     name: one-inbox-api
     runtime: docker
+    plan: free
+    region: singapore
     dockerfilePath: apps/api/Dockerfile
     dockerContext: .
     healthCheckPath: /health
@@ -18,4 +21,17 @@ services:
       - { key: MCP_TOKEN, generateValue: true }
       - { key: WEBHOOK_SECRET, generateValue: true }
       - { key: WEB_ORIGIN, sync: false }
-      - { key: UPLOAD_DIR, value: /data/uploads }
+      # The free plan's disk is wiped on every restart, so voice notes and photos are kept in Postgres.
+      - { key: ATTACHMENT_STORE, value: db }
+
+  - type: web
+    name: one-inbox-web
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: apps/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /login
+    envVars:
+      # Used at build time for the /api proxy, so changing it needs a redeploy.
+      - { key: API_URL, sync: false }

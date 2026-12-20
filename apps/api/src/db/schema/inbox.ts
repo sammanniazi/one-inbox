@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import { bigint, check, index, jsonb, numeric, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, check, customType, index, jsonb, numeric, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { createdAt, id, ref } from './columns.js';
 import { department, messageChannel, processingStatus, recordStatus } from './enums.js';
 import { customers, dealers, owners, plots } from './property.js';
@@ -56,6 +56,18 @@ export const attachments = pgTable(
     index('attachments_sha256_idx').on(t.sha256),
   ],
 );
+
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => 'bytea',
+  fromDriver: (value) => Buffer.from(value),
+});
+
+/** Attachment bytes, when ATTACHMENT_STORE=db (hosts whose disk is wiped on restart). Keyed like attachments.storage_key. */
+export const storedFiles = pgTable('stored_files', {
+  key: text().primaryKey(),
+  data: bytea().notNull(),
+  createdAt: createdAt(),
+});
 
 /** Agent output. One message can produce several. */
 export const draftRecords = pgTable(

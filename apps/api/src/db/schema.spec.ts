@@ -36,7 +36,7 @@ describe('database schema', () => {
     expect(rows.map((r) => r.table_name)).toEqual([
       'approved_records', 'attachments', 'blocks', 'customers', 'dealers', 'draft_records',
       'inbound_messages', 'installment_plans', 'installments', 'owners', 'payments', 'plots',
-      'record_events', 'staff_users',
+      'record_events', 'staff_users', 'stored_files',
     ]);
   });
 
