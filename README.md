@@ -5,9 +5,15 @@ An AI inbox for a housing society. It reads **WhatsApp text (English, Roman Urdu
 | | |
 |---|---|
 | **Live app** | **https://one-inbox-api-production.up.railway.app** (runs without an OpenAI key, see below) |
-| **Video (5 min)** | `<add video link>` |
+| **Demo video** | [Watch it below](#demo-video) (4.5 min, plays on this page) |
 | **Test logins** | one per department (below); password sent with the submission |
 | **Accuracy** | 41 eval cases, including 5 real voice notes and photos (prompt v8, `gpt-5.4-mini`): best run 41/41; averaged over 2 runs 97.6% fully correct, 98.8% routing, 99.7% fields, 100% injection flagged, 0 records auto-approved |
+
+### Demo video
+
+https://github.com/user-attachments/assets/07831241-11eb-47f8-a507-037d413f29ef
+
+It was recorded on the real model (my own OpenAI key), with nothing mocked: text, voice notes, receipts and slips, routing, follow-up questions, review, fixing and approval.
 
 ### Test logins
 | Department | Email |
