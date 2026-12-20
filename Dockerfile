@@ -20,7 +20,7 @@ RUN API_URL=http://127.0.0.1:4000 npm run build -w @one-inbox/web
 # The web app's standalone output carries its own node_modules, so the rest can drop dev and web-only packages.
 RUN mv apps/web/.next/standalone /web \
  && mv apps/web/.next/static /web/apps/web/.next/static \
- && cp -r apps/web/public /web/apps/web/public \
+ && if [ -d apps/web/public ]; then cp -r apps/web/public /web/apps/web/public; fi \
  && npm prune --omit=dev --workspace @one-inbox/shared --workspace @one-inbox/api --include-workspace-root
 
 FROM node:24-alpine
