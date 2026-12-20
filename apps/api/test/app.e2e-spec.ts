@@ -1,0 +1,89 @@
+import { getDrizzleToken } from '@nestjs/drizzle';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { LLM, STT, VISION } from '../src/ai/ai.module.js';
+import { AppModule } from '../src/app.module.js';
+import { seedDatabase } from '../src/db/seed/seed-database.js';
+import { createTestDb, type TestDb } from './support/test-db.js';
+
+const PASSWORD = 'e2e-password';
+
+describe('One Inbox API (e2e)', () => {
+  let app: INestApplication<App>;
+  let t: TestDb;
+  const http = () => request(app.getHttpServer());
+  const login = async (email: string) => {
+    const res = await http().post('/auth/login').send({ email, password: PASSWORD }).expect(200);
+    return String(res.headers['set-cookie']).split(';')[0];
+  };
+
+  beforeAll(async () => {
+    process.env.MCP_TOKEN = 'test-mcp-token';
+    process.env.SESSION_SECRET = 'test-session-secret-0123456789';
+    t = await createTestDb();
+    await seedDatabase(t.db, { password: PASSWORD });
+    const notUsed = { model: 'test', chat: async () => { throw new Error('no model in e2e'); } };
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(getDrizzleToken()).useValue(t.db)
+      .overrideProvider(LLM).useValue(notUsed)
+      .overrideProvider(STT).useValue({ model: 'test', transcribe: notUsed.chat })
+      .overrideProvider(VISION).useValue({ readImage: notUsed.chat })
+      .compile();
+    app = module.createNestApplication();
+    await app.init();
+  }, 60_000);
+  afterAll(async () => {
+    await app.close();
+    await t.close();
+  });
+
+  it('reports health', async () => {
+    const res = await http().get('/health').expect(200);
+    expect(res.body).toMatchObject({ status: 'ok', database: 'ok' });
+  });
+
+  it('requires a session and rejects wrong passwords', async () => {
+    await http().get('/drafts').expect(401);
+    await http().post('/auth/login').send({ email: 'sales@oneinbox.test', password: 'wrong' }).expect(401);
+    await http().post('/auth/login').send({ email: 'not-an-email', password: 'x' }).expect(400);
+  });
+
+  it('logs in per department and scopes drafts server-side', async () => {
+    const { rows: [m] } = await t.client.query<{ id: number }>(`insert into inbound_messages (channel, raw_text) values ('TEXT', 'x') returning id`);
+    const { rows: [d] } = await t.client.query<{ id: number }>(
+      `insert into draft_records (message_id, department, fields) values ($1, 'SALES', '{"plot":"A-118","client_name":"U","client_phone":"0321-4455667","price_pkr":4400000}') returning id`, [m.id],
+    );
+    const sales = await login('sales@oneinbox.test');
+    const finance = await login('finance@oneinbox.test');
+    expect((await http().get('/auth/me').set('Cookie', sales).expect(200)).body.user).toMatchObject({ department: 'SALES' });
+    await http().get(`/drafts/${d.id}`).set('Cookie', finance).expect(404);
+    await http().post(`/drafts/${d.id}/approve`).set('Cookie', finance).expect(404);
+    await http().post(`/drafts/${d.id}/approve`).set('Cookie', sales).expect(201);
+    await http().post(`/drafts/${d.id}/approve`).set('Cookie', sales).expect(409);
+    await http().get('/messages').set('Cookie', sales).expect(403);
+  });
+
+  it('accepts a text message and queues it', async () => {
+    const admin = await login('admin@oneinbox.test');
+    const res = await http().post('/messages').set('Cookie', admin).field('text', 'Plot A-118 book kar dein').expect(201);
+    expect(res.body).toMatchObject({ id: expect.any(Number), status: 'QUEUED' });
+    await http().post('/messages').set('Cookie', admin).attach('file', Buffer.from('MZ'), { filename: 'x.exe', contentType: 'application/x-msdownload' }).expect(400);
+  });
+
+  it('serves the tools over MCP only with the bearer token, and offers no approve tool', async () => {
+    const rpc = (body: object, token = 'test-mcp-token') =>
+      http().post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream').send(body);
+    await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'wrong').expect(401);
+    await rpc({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }).expect(200);
+    const list = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).expect(200);
+    const names = list.body.result.tools.map((tool: { name: string }) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(['find_plot', 'find_owner', 'get_dues', 'get_payments', 'submit_message']));
+    expect(names).not.toContain('create_draft');
+    expect(names.some((n: string) => n.includes('approve'))).toBe(false);
+
+    const call = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'find_plot', arguments: { code: 'B-117', block: null, size_marla: null } } }).expect(200);
+    expect(JSON.parse(call.body.result.content[0].text)).toMatchObject({ result: 'found', plots: [{ code: 'B-117' }] });
+  });
+});

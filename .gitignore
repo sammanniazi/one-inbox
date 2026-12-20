@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.claude/settings.local.json
+uploads/
+*.tsbuildinfo
+evals/results/*.json
+
+# Local preview config (holds dev-only secrets)
+.claude/launch.json
+
+# Demo video build output
+demo-video/

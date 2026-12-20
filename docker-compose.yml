@@ -1,0 +1,48 @@
+# Full stack: Postgres 18 + API (migrates and seeds itself on start) + web.
+#   cp .env.example .env   # fill OPENAI_API_KEY, OPENAI_MODEL, SEED_USER_PASSWORD, SESSION_SECRET
+#   docker compose up --build
+# Then open http://localhost:3000
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: oneinbox
+      POSTGRES_PASSWORD: oneinbox
+      POSTGRES_DB: oneinbox
+    # Only reachable from this machine; the API talks to it on the compose network.
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oneinbox"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://oneinbox:oneinbox@db:5432/oneinbox
+      DATABASE_URL_UNPOOLED: ""
+      PORT: 4000
+      WEB_ORIGIN: http://localhost:3000
+      UPLOAD_DIR: /data/uploads
+    ports: ["127.0.0.1:4000:4000"]
+    volumes: [uploads:/data/uploads]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1"]
+      interval: 10s
+      retries: 10
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      API_URL: http://api:4000
+    ports: ["3000:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  uploads:
