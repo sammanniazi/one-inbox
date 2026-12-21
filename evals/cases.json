@@ -961,5 +961,172 @@
         }
       }
     }
+  },
+  {
+    "id": "whatsapp-booking-cousin",
+    "tags": [
+      "whatsapp",
+      "sales",
+      "ambiguity",
+      "roman-urdu"
+    ],
+    "channel": "TEXT",
+    "sender": "0321-4455667",
+    "senderName": "Usman Tariq",
+    "text": "Assalam o alaikum\nPlot A-118 book karna hai, 44 lac mein. Client mera cousin hai",
+    "expect": {
+      "drafts": {
+        "SALES": {
+          "status": "NEEDS_INFO",
+          "fields": {
+            "plot": "A-118",
+            "price_pkr": 4400000,
+            "client_name": null,
+            "client_phone": null,
+            "size_marla": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "answer-completes-booking",
+    "tags": [
+      "whatsapp",
+      "answer",
+      "sales",
+      "roman-urdu"
+    ],
+    "channel": "TEXT",
+    "sender": "0321-4455667",
+    "senderName": "Usman Tariq",
+    "text": "Naam Bilal Hussain hai, number 0333-5551234",
+    "thread": {
+      "originalText": "Plot A-118 book karna hai 44 lac mein. Client mera cousin hai",
+      "question": "Client ka naam aur phone number share kar dein, aur agar token ya installment plan bhi hai to woh bhi bata dein.",
+      "waitingFor": [
+        "SALES"
+      ]
+    },
+    "expect": {
+      "drafts": {
+        "SALES": {
+          "status": "PENDING_REVIEW",
+          "fields": {
+            "plot": "A-118",
+            "price_pkr": 4400000,
+            "client_name": "Bilal Hussain",
+            "client_phone": "0333-5551234"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "answer-still-incomplete",
+    "tags": [
+      "whatsapp",
+      "answer",
+      "sales",
+      "roman-urdu"
+    ],
+    "channel": "TEXT",
+    "sender": "0321-4455667",
+    "senderName": "Usman Tariq",
+    "text": "Naam Bilal Hussain hai",
+    "thread": {
+      "originalText": "Plot A-118 book karna hai 44 lac mein. Client mera cousin hai",
+      "question": "Client ka naam aur phone number kya hai?",
+      "waitingFor": [
+        "SALES"
+      ]
+    },
+    "expect": {
+      "drafts": {
+        "SALES": {
+          "status": "NEEDS_INFO",
+          "fields": {
+            "plot": "A-118",
+            "client_name": "Bilal Hussain",
+            "client_phone": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "whatsapp-booking-no-price",
+    "tags": [
+      "whatsapp",
+      "sales",
+      "roman-urdu"
+    ],
+    "channel": "TEXT",
+    "sender": "0321-4455667",
+    "senderName": "Usman Tariq",
+    "text": "Plot A-118 book karna hai. Client Bilal Hussain 0333-5551234",
+    "expect": {
+      "drafts": {
+        "SALES": {
+          "status": "NEEDS_INFO",
+          "fields": {
+            "plot": "A-118",
+            "price_pkr": null,
+            "client_name": "Bilal Hussain",
+            "client_phone": "0333-5551234",
+            "size_marla": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "late-fee-no-bank-details",
+    "tags": [
+      "finance",
+      "roman-urdu"
+    ],
+    "channel": "TEXT",
+    "sender": "0300-0000106",
+    "text": "Plot A-133 par 5000 late fee lagi hai, lekin maine December ki qist 5 Dec ko jama karwa di thi. Yeh ghalat hai, check karein.",
+    "expect": {
+      "drafts": {
+        "FINANCE": {
+          "status": "PENDING_REVIEW",
+          "fields": {
+            "plot": "A-133",
+            "request_type": "LATE_FEE_DISPUTE",
+            "payment_date": "2026-12-05",
+            "bank": null,
+            "reference_no": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "bank-details-masked",
+    "tags": [
+      "finance",
+      "masking",
+      "roman-urdu"
+    ],
+    "channel": "TEXT",
+    "sender": "0300-0000117",
+    "text": "C-115 ki December qist 350,000 bhej di hai 17 Dec ko, mere account number 0102-0105894321 se bank transfer. Ref BAF-55621. CNIC 35202-1234567-1",
+    "expect": {
+      "drafts": {
+        "FINANCE": {
+          "status": "PENDING_REVIEW",
+          "fields": {
+            "plot": "C-115",
+            "request_type": "PAYMENT_ENTRY",
+            "amount_pkr": 350000,
+            "payment_date": "2026-12-17",
+            "reference_no": "BAF-55621"
+          }
+        }
+      }
+    }
   }
 ]
