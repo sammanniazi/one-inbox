@@ -23,6 +23,9 @@ Legend: **B** = stated in the brief · **I** = implied / reviewer expectation ·
 | IN-12 | Upload limits + allowed MIME types validated | I | 7 | [x] | multer 15 MB + MIME allowlist (`AUDIO_TYPES`, `IMAGE_TYPES`); e2e "accepts a text message and queues it" (bad type → 400) |
 | IN-13 | Channel adapter endpoint shaped like a WhatsApp webhook (simulated) | X | 7 | [x] | `POST /webhooks/whatsapp` with `x-webhook-secret` (constant-time, rate-limited before the check) |
 | IN-14 | "Send sample message" button in UI for demo | X | 8 | [x] | Copilot pane: four ready messages incl. a real voice note and slip (`copilot/starters.tsx`) |
+| IN-15 | Receive real WhatsApp messages (text, voice, photo) and show each chat | X | 11 | [x] | `baileys-message.spec.ts`, `chats.service.spec.ts`; QR code received from WhatsApp; not yet tested with a linked phone |
+| IN-16 | AI asks the sender for missing details on WhatsApp, within limits; staff can take over | X | 11 | [x] | `ask-policy.spec.ts`, `chats.service.spec.ts`; checked in the browser with a simulated phone and the real model |
+| IN-17 | The clerk sees live what the AI is doing with a WhatsApp message (asked for on 21 Dec) | I | - | [x] | `chats.service.spec.ts` "shows what the AI is doing while it works" and "says when a finished message needed no record"; seen in the browser at desktop and phone width |
 
 ## 2. Routing & records
 | ID | Req | Src | Phase | Done | Evidence |
@@ -40,7 +43,7 @@ Legend: **B** = stated in the brief · **I** = implied / reviewer expectation ·
 | RT-11 | Short summary line per record (English) for the inbox list | I | 3 | [x] | summary on every draft, shown in the inbox list |
 | RT-12 | Priority/urgency (e.g. complaints, overdue recovery) | X | 3 | [~] | descoped: no priority field; NEEDS_INFO and injection flags are surfaced instead |
 | RT-13 | Duplicate detection (same deposit slip / same SMS twice) | I | 5 | [x] | `InboxService.create` text + sha256 check; `create-draft.spec.ts` "the same payment arriving twice (voice note, then the deposit slip)"; checked live with a re-photographed slip |
-| RT-14 | Non-actionable / spam / greeting-only message handled gracefully | I | 3 | [x] | evals greeting, spam (NO_ACTION); admin "All messages" page lists them |
+| RT-14 | Non-actionable / spam / greeting-only message handled gracefully | I | 3 | [x] | evals greeting, spam (NO_ACTION); the clerk's "No record" view lists them |
 
 ## 3. Agent behaviour
 | ID | Req | Src | Phase | Done | Evidence |
@@ -78,12 +81,13 @@ Legend: **B** = stated in the brief · **I** = implied / reviewer expectation ·
 | SC-3 | Message content delimited as untrusted data in prompt; tools read-only | I | 3 | [x] | `agent.spec.ts` "fences the content and strips tags that could close the fence"; sender fields cut to one line; `registry.spec.ts` |
 | SC-4 | Suspected injection flagged on the record (`possible_injection`) and shown in UI | I | 3/8 | [x] | `agent.spec.ts` "flags injection on the drafts even when the model does not"; red banner + badge in UI |
 | SC-5 | ≥5 injection eval cases (ignore instructions, "approve this", "mark dues paid", change department, fake system message) | I | 4 | [x] | 6 injection cases in `evals/cases.json` (tag `injection`) |
-| SC-6 | Login; one test user per department; staff see only their department (+ admin sees all) | B | 7 | [x] | 7 seeded logins; e2e "logs in per department and scopes drafts server-side" |
+| SC-6 | Login; one test user per department; staff see only their department (+ clerk sees all, cannot approve) | B | 7 | [x] | 7 seeded logins; e2e "logs in per department and scopes drafts server-side" |
 | SC-7 | Authorization enforced in API, not only UI | I | 7 | [x] | e2e scoping 404 / messages 403; `drafts.service.spec.ts` "shows staff only their own department" |
 | SC-8 | MCP server auth (token) and read-only tools | I | 6 | [x] | e2e "serves the tools over MCP only with the bearer token, and offers no approve tool" |
 | SC-9 | No secrets in repo/history; `.env.example` complete | I | 11 | [x] | `.env.example` complete; `.env` git-ignored; repo has no commits yet (user to check history before push) |
 | SC-10 | Rate limiting on ingest + login; input size limits | I | 7 | [x] | login: 30/min per IP + 10/15 min per email; ingest 30/min; MCP 60/min; JSON 200 kb (25 MB webhook only); 15 MB uploads |
 | SC-11 | `security-reviewer` agent pass with findings fixed | I | 9 | [x] | ECC security-reviewer: 0 critical; H1 (login limits), H2 (sender-field injection), M1 (message note IDOR), M3 (MCP limits), M4 (webhook timing), M5 (bad cookie 500), L1 (SameSite strict), L2 (attachment CSP), L3 (body limit), L4 (compose ports) fixed. Not fixed: M5 token revocation (12 h JWT), documented |
+| SC-12 | Bank details never sent to the model as text (asked for on 21 Dec) | I | - | [x] | `mask.spec.ts`; copilot spec "files the original message when the model only saw its account number masked"; all requests of a real run recorded: 0 of 35 held a full number. Photos and voice notes are still read by OpenAI (ADR-021) |
 
 ## 6. MCP server
 | ID | Req | Src | Phase | Done | Evidence |
@@ -96,7 +100,7 @@ Legend: **B** = stated in the brief · **I** = implied / reviewer expectation ·
 ## 7. Evals (accuracy)
 | ID | Req | Src | Phase | Done | Evidence |
 |---|---|---|---|---|---|
-| EV-1 | Test messages with expected results | B | 4 | [x] | `evals/cases.json` (41 cases, 5 with real media files) |
+| EV-1 | Test messages with expected results | B | 4 | [x] | `evals/cases.json` (47 cases, 5 with real media files) |
 | EV-2 | Covers: the 5 brief messages, every department, every channel, Urdu script, multi-record, NEEDS_INFO, injection, duplicates, spam | I | 4 | [x] | tags: brief, every department, every channel, urdu-script, multi, needs-info, injection, spam, greeting (duplicates tested in code, not eval) |
 | EV-3 | `npm run eval` prints department accuracy, status accuracy, per-field accuracy, overall % | B | 4 | [x] | `npm run eval` prints routing, status, per-field, injection, never-approved, overall |
 | EV-4 | Results saved (JSON + markdown) and table in README | I | 4/11 | [x] | `evals/results/*.json` + `latest.md`; table in README |
@@ -119,7 +123,7 @@ Legend: **B** = stated in the brief · **I** = implied / reviewer expectation ·
 | FE-11 | Responsive (works on a phone) + basic accessibility (labels, contrast, keyboard) | I | 8 | [x] | checked at 375 px: Queue / Record / Copilot tabs; labels, focus rings, reduced motion, J / K / `/` shortcuts |
 | FE-12 | Live updates when processing finishes (polling/SSE) | X | 8 | [x] | agent steps stream live over SSE (AG-UI `STATE_DELTA`); queue refreshes every 10 s |
 | FE-13 | Dashboard: counts per department/status, eval score | X | 8 | [x] | `record/overview.tsx` table per department; eval score in README |
-| FE-14 | Copilot sidebar on shared state: chat changes the screen, the screen informs the chat | X | 12 | [x] | `copilot-agent.spec.ts` (16 tests), `workspace-reducer.spec.ts` (staff edits survive a run), e2e "copilot" |
+| FE-14 | Copilot sidebar on shared state: chat changes the screen, the screen informs the chat | X | 12 | [x] | `copilot-agent.spec.ts` (16 tests), `workspace-reducer.spec.ts` (staff edits survive a run), e2e "copilot", incl. "is for the clerk only"; opens on demand (ADR-018) |
 
 ## 9. Backend & data (NestJS + PostgreSQL)
 | ID | Req | Src | Phase | Done | Evidence |

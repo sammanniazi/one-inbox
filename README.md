@@ -6,13 +6,13 @@ An AI inbox for a housing society. It reads **WhatsApp text (English, Roman Urdu
 |---|---|
 | **Live app** | **https://one-inbox-api-production.up.railway.app** (runs without an OpenAI key, see below) |
 | **Test logins** | one per department (below); password sent with the submission |
-| **Accuracy** | 41 eval cases, including 5 real voice notes and photos (prompt v8, `gpt-5.4-mini`): best run 41/41; averaged over 2 runs 97.6% fully correct, 98.8% routing, 99.7% fields, 100% injection flagged, 0 records auto-approved |
+| **Accuracy** | Last full eval (prompt v9, `gpt-5.4-mini`, 44 cases, one run): 43/44 fully correct, 100% routing, 99.4% fields, 100% injection flagged, 0 records auto-approved. The current prompt, v10, has only had its related cases rerun, see [Accuracy evals](#accuracy-evals) |
 
 ### One screen, one shared state
 
 | Queue | Record | Copilot |
 |---|---|---|
-| Every message waiting, per department | The original message and the record made from it, edited in place | Give it a message as text, voice or photo, or tell it what to change |
+| Every message waiting, per department | The original message and the record made from it, edited in place | For the clerk, and opens when needed. Give it a message as text, voice or photo, or tell it what to change |
 
 The copilot is built with [CopilotKit](https://www.copilotkit.ai) over the AG-UI protocol, and it works on the same state you see:
 
@@ -21,7 +21,7 @@ The copilot is built with [CopilotKit](https://www.copilotkit.ai) over the AG-UI
 - Type in the form yourself, even while the copilot is working. It sees your unsaved change, and neither side overwrites the other.
 - Say *"approve it"* and you get a card with a button. **Only your click approves.** Green always means a person confirmed it.
 
-Shortcuts: `J` / `K` walk the queue, `/` jumps to the copilot.
+Shortcuts: `J` / `K` walk the queue, `/` opens the copilot and `Esc` closes it (clerk login).
 
 ### Test logins
 | Department | Email |
@@ -32,19 +32,19 @@ Shortcuts: `J` / `K` walk the queue, `/` jumps to the copilot.
 | Customer Service & Complaints | `customer.service@oneinbox.test` |
 | Marketing & Leads | `marketing.leads@oneinbox.test` |
 | File Transfer & Possession | `file.transfer.possession@oneinbox.test` |
-| Admin (all departments, all messages) | `admin@oneinbox.test` |
+| **Clerk** (WhatsApp, all departments, cannot approve) | `admin@oneinbox.test` |
 
-Each department login sees only its own drafts. Admin sees everything, including messages that produced no draft (spam, greetings, blocked injections).
+**The clerk gathers, the department decides.** The clerk has WhatsApp and the copilot, sees every message (including spam, greetings and blocked injections), and completes requests that miss details. A complete record goes to its department by itself. Each department sees only its own complete records, with the whole exchange, and only it can approve or reject them. The clerk can close a request only while it is incomplete, for example when the sender never answers.
 
 ### About the OpenAI key
-The agent needs an OpenAI API key, which is paid per use. **The live app is deployed without one.** You can sign in with each department login and search, edit, approve, reject and move the records in the queue, which were made by the real model. The copilot pane says that it is switched off.
+The agent needs an OpenAI API key, which is paid per use. **The live app is deployed without one.** You can sign in with each department login and search, edit, approve, reject and move the records in the queue, which were made by the real model. For the clerk login, the copilot panel says that it is switched off.
 
-To try the copilot and the agent yourself:
+To try the copilot and the agent yourself (sign in as the clerk for the copilot):
 
 - **Locally:** put your key in `.env` as `OPENAI_API_KEY` and follow [Run it](#run-it). The quick demo needs no database at all.
 - **On the live app:** send me a key privately and I will add it to the deployment (Railway → `one-inbox-api` → Variables → `OPENAI_API_KEY`). Remove it again whenever you like.
 
-The agent uses `gpt-5.4-mini` for text and images and `gpt-4o-transcribe` for voice notes. One message costs roughly 10–20k tokens, and the full 41-case eval about 700k.
+The agent uses `gpt-5.4-mini` for text and images and `gpt-4o-transcribe` for voice notes. One message costs roughly 10–20k tokens, and a full eval about 700k (measured on 41 cases).
 
 ---
 
@@ -56,6 +56,7 @@ flowchart LR
     W[WhatsApp text] --- V[Voice note] --- I[Receipt / slip photo] --- S[Bank SMS] --- E[Email .eml]
   end
   CO[Copilot chat<br/>file_message] --> Q
+  WA[WhatsApp chat<br/>Baileys, local only] --> Q
   In -->|POST /messages · /webhooks/whatsapp · MCP submit_message| Q[(inbound_messages<br/>QUEUED)]
   Q --> P{Pre-process}
   P -->|audio| STT[OpenAI speech-to-text<br/>Urdu prompt]
@@ -66,13 +67,15 @@ flowchart LR
   A <-->|read-only| T[find_plot · find_owner · find_dealer<br/>find_customer · get_dues · get_payments]
   A -->|only write tool| D[create_draft]
   D --> DR[(record_drafts<br/>PENDING_REVIEW / NEEDS_INFO)]
-  DR --> UI[Workspace<br/>queue · record · copilot]
-  CO <-->|AG-UI shared state| UI
+  DR -->|details missing| CL[Clerk<br/>chats · copilot]
+  DR -->|complete| UI[Department<br/>queue · record]
+  CL -->|sender replied| FU[Answer → agent redrafts]
+  FU --> A
+  CO <-->|AG-UI shared state| CL
   UI -->|human clicks Approve| AP[(approved_records<br/>append-only)]
-  UI -->|sender replied| FU[Follow-up answer → agent redrafts]
 ```
 
-1. **Ingest:** give it to the copilot (text, voice note, photo), `POST /webhooks/whatsapp` (shared secret), or the MCP tool `submit_message`. Duplicates are flagged `possible_duplicate`: the same text, the same file (sha256), or **the same payment arriving twice**. For example, a voice note saying "I paid 5 lakh" followed by the deposit slip: same plot, same amount, within 14 days.
+1. **Ingest:** a linked WhatsApp number (local only), the copilot (text, voice note, photo), `POST /webhooks/whatsapp` (shared secret), or the MCP tool `submit_message`. Duplicates are flagged `possible_duplicate`: the same text, the same file (sha256), or **the same payment arriving twice**. For example, a voice note saying "I paid 5 lakh" followed by the deposit slip: same plot, same amount, within 14 days.
 2. **Read:**
    - Voice notes go through OpenAI speech-to-text with an Urdu / Roman Urdu prompt.
    - Photos go through OpenAI vision, which is told to *transcribe only* and never follow text in the image.
@@ -82,7 +85,7 @@ flowchart LR
    - **Lookups first:** `find_plot`, `find_owner`, `find_dealer`, `find_customer`, `get_dues` and `get_payments` are all read-only.
    - Then `create_draft`, once per department. One message can produce several records; for example, brief message #2 becomes Finance (late-fee dispute) + Customer Service (street light).
    - Then `finish` (`drafted` / `no_action`).
-4. **Ask, don't guess:** when a required field is missing, a plot is ambiguous or unknown, or the message contradicts the database, the draft becomes `NEEDS_INFO`. It carries a follow-up question **in the sender's language and script**. Staff paste the reply and the agent redrafts.
+4. **Ask, don't guess:** when a required field is missing, a plot is ambiguous or unknown, or the message contradicts the database, the draft becomes `NEEDS_INFO`. It carries a follow-up question **in the sender's language and script**. It asks for every missing required detail in one question, and never for optional ones. On WhatsApp the question is sent and the answer read automatically; for other channels the clerk pastes the reply. Then the agent redrafts.
 5. **Review:** staff see the original message (audio player or image) beside the editable fields. Missing fields are highlighted, flags are shown, and "How this was drafted" lists every lookup with its input and result. Edits can be typed or asked for in the chat. Staff can **Approve / Reject (with reason) / Move to another department**. Every edit is written to an audit trail.
 6. **Approve:** a transaction locks the draft, re-validates it with the department's Zod schema, checks the required fields, and writes `approved_records`. A database trigger makes that table append-only.
 
@@ -126,16 +129,17 @@ sequenceDiagram
 | Look up before writing | The prompt requires lookups first. `create_draft` stores the looked-up IDs (`plot_id`, `owner_id`, …), and the tool trace is saved on every draft so reviewers can see what was checked. |
 | Ask, don't guess | The server recomputes `missingRequiredFields()` from the shared schema. A draft with missing required fields can't be approved. The prompt forbids inventing phones, amounts or plot codes. |
 | Prompt injection | Message content is fenced in `<message>` tags, with any fence tags in the content stripped, and treated as data. A server-side detector (English, Roman Urdu, Urdu script) adds `possible_injection`, whatever the model does. Image and voice transcription prompts say to ignore embedded instructions. Tools are read-only except `create_draft`, and even a fully hijacked model can only make a *draft*. 6 injection eval cases cover direct, Roman Urdu, inside OCR, inside a voice note, mixed with a real request, and data exfiltration. |
+| Bank details | Account, IBAN, card and CNIC numbers are replaced with `****4321` in all text sent to OpenAI, for the inbox agent and the copilot. Our database keeps the original. A photo or voice note still goes to OpenAI once to be read, so a number inside it is seen in that call. See ADR-021. |
 | Validated structured output | Tool arguments are strict JSON Schema generated from the shared Zod schemas, then **re-parsed with Zod**. Invalid arguments go back to the model as an error to fix. If the model fails, the message is marked `FAILED` (retry button), not half-saved. |
 | Copilot cannot misreport a message | What it files must appear word for word in what the user typed, otherwise the tool refuses. Edits are all-or-nothing, and an error is returned with the allowed values. |
-| Department isolation | Every drafts, messages, attachments and copilot route checks the session's department. Chat uploads are signed links that work only for the person who attached them, and only the three CopilotKit routes the chat uses are exposed. Other departments' drafts return 404. |
+| Department isolation | Every drafts, messages and attachments route checks the session's department, incomplete records stay with the clerk, only a department can approve, and the WhatsApp and copilot routes accept the clerk only. Chat uploads are signed links that work only for the person who attached them, and only the three CopilotKit routes the chat uses are exposed. Other departments' drafts return 404. |
 | Money and phones | Integer PKR (`lac/lakh` = 100,000, `crore` = 10,000,000). Phones normalized to `03XX-XXXXXXX`. |
 
 ---
 
 ## Accuracy evals
 
-`evals/cases.json` has 41 test messages with expected departments, statuses and key fields:
+`evals/cases.json` has 47 test messages with expected departments, statuses and key fields:
 - the 5 brief messages
 - Urdu script, Roman Urdu and voice self-corrections
 - deposit slips and transfer screenshots, bank SMS and emails
@@ -162,8 +166,11 @@ The eval runs the **real agent and model** against a seeded in-memory Postgres (
 | v4 + media | **41/41 (100%)** | 100% | 100% | 100% | 100% | added 5 real voice/photo cases (`prompt-v4-with-media.md`) |
 | v5–v7 | 85–95% | | | | | relation words ("cousin") are not names; never ask for optional fields; bank credits are always FINANCE. v7 over-asked for plots, so it was reverted (`prompt-v5.md` … `prompt-v7-run2.md`) |
 | **v8** | **41/41 · 38/41** (2 runs) | 100 · 97.5% | 100 · 97.3% | 100 · 99.4% | 100 · 100% | ask for the plot only when none is given (`prompt-v8-run1.md`, `prompt-v8-run2.md`) |
+| v8 + WhatsApp | 40/42 · **42/42** (2 runs) | 97.6 · 100% | 94.7 · 100% | 98.7 · 100% | 100 · 100% | same prompt, one WhatsApp booking case added (`prompt-v8-whatsapp-run1.md`, `prompt-v8-whatsapp-run2.md`) |
+| v9 | 43/44 (1 run) | 100% | 100% | 99.4% | 100% | no question for optional details, so complete records reach the department; two cases for answers (`prompt-v9-run1.md`; `prompt-v9-before-fix.md` is an earlier draft of it) |
+| v10 | not run in full | | | | | records only what the sender said (no size or price from the plot list, no sender's number as the client's) and asks for every required detail in one question; no bank details copied from old payments; bank numbers masked. Only the Sales, WhatsApp and Finance cases were rerun while it was written, all passed; `bank-details-masked` is new and was tried by hand |
 
-The model is not deterministic: the same prompt scores slightly differently from run to run, so each version is run at least twice and both results are kept.
+The model is not deterministic: the same prompt scores slightly differently from run to run, so versions up to v8 were run at least twice and both results are kept. v9 has one full run; the cases it changed were repeated six times each.
 
 Full reports: [`evals/results/`](evals/results). The model is set by `OPENAI_MODEL` and is never hard-coded. The average message takes about 5 s and about 16k tokens.
 
@@ -203,6 +210,10 @@ npm run demo -w @one-inbox/api        # API on :4000 (data is gone when it stops
 npm run dev -w @one-inbox/web          # web on :3000
 ```
 
+**Messages to try:** [`samples/TEST-GUIDE.md`](samples/TEST-GUIDE.md) walks through every department, [`samples/DEMO-MESSAGES.txt`](samples/DEMO-MESSAGES.txt) has text messages to copy, and [`samples/media/`](samples/media) has receipts and voice notes. All plots, owners and dues are made-up seed data.
+
+**With WhatsApp (optional, local only):** set `WHATSAPP_ENABLED=true` before starting the API. Sign in as the clerk, open **WhatsApp** in the header, choose **Show the QR code**, and scan it from *Linked devices* on the phone. To take messages from certain numbers only, list them in `WHATSAPP_ONLY_FROM`; everything else is dropped before it is stored or read by the AI. Use a spare number: [Baileys](https://github.com/WhiskeySockets/Baileys) is an unofficial connection and WhatsApp can block the number. New messages appear under **WhatsApp chats** and become drafts. The AI asks the sender for missing details, at most twice per request, and the clerk can reply or switch this off per chat. While the AI works on a message, the chat shows each step live. Approval is still a person's click, in the department. See ADR-017 and ADR-019.
+
 **Local dev (any Postgres, e.g. Neon):**
 ```
 npm install
@@ -214,7 +225,7 @@ npm run dev              # api :4000, web :3000
 
 **Checks:**
 ```
-npm run typecheck && npm run lint && npm test     # 245 unit/integration tests
+npm run typecheck && npm run lint && npm test     # 329 unit/integration tests
 npm run test:e2e -w @one-inbox/api                # HTTP e2e: auth, scoping, approve, upload, copilot, MCP
 npm run eval                                      # accuracy against the real model
 ```
@@ -241,13 +252,13 @@ docs/             DECISIONS.md (ADRs), REQUIREMENTS.md (checklist with evidence)
 ```
 
 ## Limitations and next steps
-- The WhatsApp webhook takes a simple JSON shape (`from`, `name`, `text`, base64 media). Connecting a real WhatsApp Business provider means mapping its payload to that shape.
+- WhatsApp is linked through Baileys, which is unofficial and switched off on the live site. Production should use the official Cloud API behind the same `ChatTransport` interface. The separate webhook takes a simple JSON shape (`from`, `name`, `text`, base64 media).
 - The queue runs in-process (concurrency 2, re-queued on restart). At higher volume it would move to BullMQ / `@nestjs/bullmq`.
 - Uploads go to local disk (`UPLOAD_DIR`). In production that would be S3-compatible storage.
-- Follow-up questions are shown for staff to send. Sending them automatically over WhatsApp would be the next integration.
+- Follow-up questions are sent automatically only for WhatsApp chats. For other channels staff send them. Two eval cases cover answers to a question.
 - Sessions are 12-hour signed cookies with no server-side revocation; a production version would re-check the user on each request.
 - Chats live in memory: reloading the page starts a new one. Records, messages and edits history are in Postgres.
-- The eval set is 41 hand-written cases and covers the intake agent. The copilot is covered by unit tests with a scripted model, not yet by evals. Real traffic should be sampled into it continuously; every bug becomes a case.
+- The eval set is 47 hand-written cases and covers the intake agent. The copilot is covered by unit tests with a scripted model, not yet by evals. Real traffic should be sampled into it continuously; every bug becomes a case.
 
 ## How I built this with AI
 I used Claude Code with the ECC (everything-claude-code) workflow:
