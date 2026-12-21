@@ -10,7 +10,7 @@ import { useWorkspace } from "@/lib/workspace";
 
 const STATE_TEXT: Partial<Record<MessageRow["status"], string>> = { NO_ACTION: "No record needed", FAILED: "Could not be read" };
 
-/** Messages that produced no record, so nothing a customer sent can disappear quietly. Admins only. */
+/** Messages that produced no record, so nothing a customer sent can disappear quietly. For the clerk only. */
 export function Unfiled() {
   const { notify } = useWorkspace();
   const [messages, setMessages] = useState<MessageRow[] | null>(null);

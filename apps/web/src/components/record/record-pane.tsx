@@ -23,9 +23,9 @@ export function RecordPane() {
 }
 
 function RecordSheet({ detail }: { detail: DraftDetail }) {
-  const { edit, undo, open } = useWorkspace();
+  const { edit, undo, open, isClerk } = useWorkspace();
   const form = useRecordForm();
-  const { draft, message, attachments, events, siblings } = detail;
+  const { draft, message, attachments, events, siblings, earlier, chat } = detail;
   if (!form) return null;
 
   return (
@@ -44,11 +44,11 @@ function RecordSheet({ detail }: { detail: DraftDetail }) {
             )}
           </header>
 
-          <SourceMessage message={message} attachments={attachments} />
-          {draft.status === "NEEDS_INFO" && draft.followUpQuestion && <QuestionCard draftId={draft.id} question={draft.followUpQuestion} />}
+          <SourceMessage message={message} attachments={attachments} earlier={earlier} chat={chat} />
+          {draft.status === "NEEDS_INFO" && draft.followUpQuestion && <QuestionCard draftId={draft.id} question={draft.followUpQuestion} chat={chat} />}
           {!form.open && <Outcome draft={draft} />}
 
-          <section aria-label="Fields">
+          <section aria-label="Fields" className="@container">
             {form.metas.map((meta) => (
               <FieldRow
                 key={meta.key}
@@ -69,8 +69,9 @@ function RecordSheet({ detail }: { detail: DraftDetail }) {
             {siblings.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 border-t border-line py-3 text-sm">
                 <span className="mr-1 text-ink-2">Same message, also filed for</span>
-                {siblings.map((sibling) => (
-                  <button key={sibling.id} type="button" onClick={() => open(sibling.id)} className="btn-quiet h-8 px-3 text-[13px]">{DEPARTMENT_NAMES[sibling.department]}</button>
+                {siblings.map((sibling) => (isClerk
+                  ? <button key={sibling.id} type="button" onClick={() => open(sibling.id)} className="btn-quiet h-8 px-3 text-[13px]">{DEPARTMENT_NAMES[sibling.department]}</button>
+                  : <span key={sibling.id} className="font-medium">{DEPARTMENT_NAMES[sibling.department]}</span>
                 ))}
               </div>
             )}
@@ -79,12 +80,22 @@ function RecordSheet({ detail }: { detail: DraftDetail }) {
           </div>
         </div>
       </div>
-      {form.open && <DecisionBar recordId={draft.id} department={draft.department} missing={form.missing} unsaved={Object.keys(form.pending).length} />}
+      {form.open && <DecisionBar recordId={draft.id} department={draft.department} complete={draft.status === "PENDING_REVIEW"} missing={form.missing} unsaved={Object.keys(form.pending).length} />}
     </article>
   );
 }
 
 function Outcome({ draft }: Pick<DraftDetail, "draft">) {
+  const { open } = useWorkspace();
+  const newer = draft.supersededBy;
+  if (newer) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-canvas p-4 text-sm text-ink-2">
+        The sender answered, so a newer record replaced this one.
+        <button type="button" onClick={() => open(newer)} className="btn-quiet h-8 px-3 text-[13px]">Open the newer record</button>
+      </div>
+    );
+  }
   const approved = draft.status === "APPROVED";
   const Icon = approved ? CircleCheck : CircleX;
   return (

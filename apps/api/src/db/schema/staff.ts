@@ -11,7 +11,7 @@ export const staffUsers = pgTable(
     name: text().notNull(),
     passwordHash: text('password_hash').notNull(),
     role: staffRole().notNull(),
-    /** Null only for admins, who see every department. */
+    /** Null only for the clerk (role ADMIN), who gathers details for every department. */
     department: department(),
     createdAt: createdAt(),
   },

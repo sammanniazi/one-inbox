@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import type { MessageChannel } from '@one-inbox/shared';
+import type { Activity, MessageChannel } from '@one-inbox/shared';
 import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import { pakistanToday, runAgent, type AgentMessage, type AgentProgress } from '../agent/agent.js';
 import { detectInjection } from '../agent/injection.js';
@@ -9,6 +9,8 @@ import { LLM, STT, VISION } from '../ai/ai.module.js';
 import type { Database } from '../db/database.js';
 import { attachments, draftRecords, inboundMessages } from '../db/schema/index.js';
 import { StorageService } from '../storage/storage.service.js';
+import { applyProgress } from './activity.js';
+import { supersedeAnswered, threadOf } from './thread.js';
 
 export const AUDIO_TYPES = ['audio/ogg', 'audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/webm', 'audio/aac', 'audio/opus'];
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -22,6 +24,8 @@ export interface NewMessage {
   senderName: string | null;
   text: string | null;
   parentId?: number | null;
+  /** When it was sent, if that was earlier than now. */
+  receivedAt?: Date;
   file?: InboundFile | null;
 }
 
@@ -43,6 +47,9 @@ export class InboxService implements OnApplicationBootstrap {
   private readonly logger = new Logger(InboxService.name);
   private readonly queue: number[] = [];
   private running = 0;
+  /** Steps of the messages being worked on now. Only for showing them live, so they are not stored. */
+  private readonly live = new Map<number, Activity>();
+  private readonly listeners: ((messageId: number) => Promise<void>)[] = [];
 
   constructor(
     @InjectDrizzle() private readonly db: Database,
@@ -62,6 +69,16 @@ export class InboxService implements OnApplicationBootstrap {
     for (const { id } of pending) this.enqueue(id);
   }
 
+  /** Calls back after the agent has finished with a message, whatever the outcome. */
+  onProcessed(listener: (messageId: number) => Promise<void>) {
+    this.listeners.push(listener);
+  }
+
+  /** What the agent has done so far with a message it is working on. */
+  liveActivity(messageId: number): Activity | null {
+    return this.live.get(messageId) ?? null;
+  }
+
   /** Stores a message and queues it for the agent. */
   async create(input: NewMessage): Promise<{ id: number; flags: string[] }> {
     const created = await this.store(input);
@@ -78,7 +95,8 @@ export class InboxService implements OnApplicationBootstrap {
 
   private async store(input: NewMessage): Promise<{ id: number; flags: string[] }> {
     const flags: string[] = [];
-    if (input.text && (await this.isDuplicateText(input.sender, input.text))) flags.push('possible_duplicate');
+    // Answers are often the same few words ("ji", "A-118"), so only new messages are compared.
+    if (input.text && !input.parentId && (await this.isDuplicateText(input.sender, input.text))) flags.push('possible_duplicate');
 
     let stored: StoredUpload | null = null;
     if (input.file) {
@@ -99,6 +117,7 @@ export class InboxService implements OnApplicationBootstrap {
           senderName: input.senderName,
           rawText: input.text,
           parentId: input.parentId ?? null,
+          ...(input.receivedAt && { receivedAt: input.receivedAt }),
           flags,
         })
         .returning({ id: inboundMessages.id });
@@ -137,6 +156,18 @@ export class InboxService implements OnApplicationBootstrap {
 
   /** Reads attachments (speech-to-text, vision), then runs the agent. Never throws for model errors. */
   async process(id: number, onProgress?: (progress: ProcessProgress) => void): Promise<void> {
+    this.live.set(id, { messageId: id, status: 'running', steps: [] });
+    try {
+      await this.work(id, (progress) => {
+        this.live.set(id, applyProgress(this.live.get(id)!, progress));
+        onProgress?.(progress);
+      });
+    } finally {
+      this.live.delete(id);
+    }
+  }
+
+  private async work(id: number, onProgress: (progress: ProcessProgress) => void): Promise<void> {
     const [message] = await this.db.select().from(inboundMessages).where(eq(inboundMessages.id, id));
     if (!message || !['QUEUED', 'PROCESSING'].includes(message.status)) return;
     // A retry or a restart mid-run must not leave two copies of the same drafts for staff to approve.
@@ -160,19 +191,19 @@ export class InboxService implements OnApplicationBootstrap {
         for (const file of files) {
           const data = await this.storage.read(file.storageKey);
           const kind = file.mimeType.startsWith('audio/') ? 'audio' : 'image';
-          onProgress?.({ phase: 'reading', kind, done: false });
+          onProgress({ phase: 'reading', kind, done: false });
           if (kind === 'audio') {
             parts.push(await this.stt.transcribe(data, file.fileName ?? 'voice.ogg', file.mimeType));
           } else if (file.mimeType.startsWith('image/')) {
             parts.push(await this.vision.readImage(`data:${file.mimeType};base64,${data.toString('base64')}`));
           }
-          onProgress?.({ phase: 'reading', kind, done: true });
+          onProgress({ phase: 'reading', kind, done: true });
         }
         extractedText = parts.join('\n\n').trim() || null;
         await this.db.update(inboundMessages).set({ extractedText }).where(eq(inboundMessages.id, id));
       }
 
-      const thread = await this.threadOf(message.parentId);
+      const thread = await threadOf(this.db, message.parentId);
       const agentMessage: AgentMessage = {
         id,
         channel: message.channel,
@@ -186,21 +217,27 @@ export class InboxService implements OnApplicationBootstrap {
       };
       const result = await runAgent({ db: this.db, llm: this.llm, today: pakistanToday(), onProgress }, agentMessage);
       const injection = detectInjection([message.senderName, message.rawText, extractedText].filter(Boolean).join('\n'));
-      await this.db
-        .update(inboundMessages)
-        .set({
-          status: result.outcome,
-          agentNote: result.note,
-          usage: { ...result.usage },
-          processedAt: new Date(),
-          flags: [...new Set([...message.flags, ...result.flags, ...(injection ? ['possible_injection'] : [])])],
-        })
-        .where(eq(inboundMessages.id, id));
+      await this.db.transaction(async (tx) => {
+        if (message.parentId !== null) await supersedeAnswered(tx, message.parentId, result.draftIds);
+        await tx
+          .update(inboundMessages)
+          .set({
+            status: result.outcome,
+            agentNote: result.note,
+            usage: { ...result.usage },
+            processedAt: new Date(),
+            flags: [...new Set([...message.flags, ...result.flags, ...(injection ? ['possible_injection'] : [])])],
+          })
+          .where(eq(inboundMessages.id, id));
+      });
     } catch (error) {
       await this.db
         .update(inboundMessages)
         .set({ status: 'FAILED', agentNote: `Processing failed: ${error instanceof Error ? error.message : String(error)}`, processedAt: new Date() })
         .where(eq(inboundMessages.id, id));
+    }
+    for (const listener of this.listeners) {
+      await listener(id).catch((error: unknown) => this.logger.error(`After message ${id}: ${String(error)}`));
     }
   }
 
@@ -213,19 +250,6 @@ export class InboxService implements OnApplicationBootstrap {
       .returning({ id: inboundMessages.id });
     if (updated) this.enqueue(id);
     return Boolean(updated);
-  }
-
-  private async threadOf(parentId: number | null): Promise<AgentMessage['thread']> {
-    if (parentId === null) return null;
-    const [parent] = await this.db.select().from(inboundMessages).where(eq(inboundMessages.id, parentId));
-    if (!parent) return null;
-    const [question] = await this.db
-      .select({ q: draftRecords.followUpQuestion })
-      .from(draftRecords)
-      .where(and(eq(draftRecords.messageId, parentId), sql`${draftRecords.followUpQuestion} is not null`))
-      .limit(1);
-    const originalText = [parent.rawText, parent.extractedText].filter(Boolean).join('\n');
-    return { originalText, question: question?.q ?? '' };
   }
 
   private async isDuplicateText(sender: string | null, text: string): Promise<boolean> {

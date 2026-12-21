@@ -93,6 +93,8 @@ export const draftRecords = pgTable(
     reviewedBy: ref('reviewed_by').references(() => staffUsers.id),
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     rejectionReason: text('rejection_reason'),
+    /** The newer draft that replaced this one after the sender answered. Set without a reviewer. */
+    supersededBy: ref('superseded_by').references((): AnyPgColumn => draftRecords.id),
     createdAt: createdAt(),
   },
   (t) => [
@@ -103,11 +105,13 @@ export const draftRecords = pgTable(
     index('draft_records_dealer_idx').on(t.dealerId),
     index('draft_records_customer_idx').on(t.customerId),
     index('draft_records_reviewed_by_idx').on(t.reviewedBy),
+    index('draft_records_superseded_by_idx').on(t.supersededBy),
     check('draft_records_confidence_range', sql`${t.confidence} between 0 and 1`),
     check('draft_records_needs_info_has_question',
       sql`${t.status} <> 'NEEDS_INFO' or coalesce(trim(${t.followUpQuestion}), '') <> ''`),
     check('draft_records_decision_has_reviewer',
-      sql`${t.status} not in ('APPROVED', 'REJECTED') or (${t.reviewedBy} is not null and ${t.reviewedAt} is not null)`),
+      sql`${t.status} not in ('APPROVED', 'REJECTED') or (${t.reviewedBy} is not null and ${t.reviewedAt} is not null)
+        or (${t.status} = 'REJECTED' and ${t.supersededBy} is not null)`),
     check('draft_records_rejection_has_reason',
       sql`${t.status} <> 'REJECTED' or coalesce(trim(${t.rejectionReason}), '') <> ''`),
   ],

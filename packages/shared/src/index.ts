@@ -6,3 +6,4 @@ export * from './drafts.js';
 export * from './form.js';
 export * from './workspace.js';
 export * from './steps.js';
+export * from './chat.js';

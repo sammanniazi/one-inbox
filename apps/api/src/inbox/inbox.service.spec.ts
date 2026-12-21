@@ -20,7 +20,7 @@ function complaintModel(): LlmClient {
             arguments: JSON.stringify({
               record: { department: 'CUSTOMER_SERVICE', fields: { ...blank, complaint: 'Street light out', block: 'A' } },
               plot_id: null, owner_id: null, dealer_id: null, customer_id: null,
-              summary: 'Street light out', confidence: 0.9, follow_up_question: null, flags: [],
+              summary: 'Street light out', confidence: 0.9, follow_up_question: null, question_reason: null, flags: [],
             }),
           }
         : { id: `c${step}`, name: 'finish', arguments: JSON.stringify({ outcome: 'drafted', note: 'ok' }) };

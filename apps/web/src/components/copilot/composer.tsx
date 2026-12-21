@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, ImagePlus, LoaderCircle, Mic, Square, Trash2, X } from "lucide-react";
-import { type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { errorText } from "@/lib/api";
 import { type Upload, uploadFile } from "@/lib/use-copilot";
 import { useRecorder } from "@/lib/use-recorder";
@@ -21,11 +21,17 @@ export function Composer({ running, onSend, onStop }: Props) {
   const { notify } = useWorkspace();
   const recorder = useRecorder();
   const picker = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [uploading, setUploading] = useState(0);
   const [dragging, setDragging] = useState(false);
   const ready = !running && uploading === 0 && (text.trim() !== "" || uploads.length > 0);
+
+  // Opening the copilot is a wish to write. Not on a phone, where the keyboard would cover the examples.
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 64rem)").matches) input.current?.focus();
+  }, []);
 
   async function attach(files: File[]) {
     const accepted = files.slice(0, MAX_FILES - uploads.length);
@@ -118,7 +124,7 @@ export function Composer({ running, onSend, onStop }: Props) {
       <label className="block">
         <span className="sr-only">Message the copilot</span>
         <textarea
-          id="copilot-input" dir="auto" rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste}
+          ref={input} id="copilot-input" dir="auto" rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste}
           placeholder={dragging ? "Drop it here" : "Paste a message, or ask for a change"}
           className="field-sizing-content max-h-44 min-h-9 w-full resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-ink-3"
         />

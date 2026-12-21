@@ -83,7 +83,7 @@ describe('runAgent', () => {
     const llm = scripted([
       reply(call('create_draft', draftArgs('MARKETING_LEADS',
         { block: 'D', size_marla: 10, budget_min_pkr: 7_500_000, budget_max_pkr: 8_000_000 },
-        { follow_up_question: 'Apna naam aur phone number bata dein?' }))),
+        { follow_up_question: 'Apna naam aur phone number bata dein?', question_reason: 'missing_details' }))),
       reply(call('finish', { outcome: 'drafted', note: 'Lead needs contact' })),
     ]);
     await runAgent({ db: t.db, llm, today: '2026-12-20' }, msg);

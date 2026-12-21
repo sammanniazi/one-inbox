@@ -8,7 +8,7 @@ const complaint = {
 const input = (changes: object = {}) => CreateDraftInput.safeParse({
   record: { department: 'CUSTOMER_SERVICE', fields: complaint },
   plot_id: null, owner_id: null, dealer_id: null, customer_id: null,
-  summary: 'Street light complaint', confidence: 0.9, follow_up_question: null, flags: [],
+  summary: 'Street light complaint', confidence: 0.9, follow_up_question: null, question_reason: null, flags: [],
   ...changes,
 });
 

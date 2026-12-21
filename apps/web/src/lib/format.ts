@@ -1,4 +1,4 @@
-import type { Department, RecordStatus } from "@one-inbox/shared";
+import type { Department, HoldReason, RecordStatus } from "@one-inbox/shared";
 
 const FIELD_LABELS: Record<string, string> = {
   size_marla: "Size (marla)",
@@ -36,6 +36,16 @@ export const FLAG_LABELS: Record<string, string> = {
   unverified_dealer: "Dealer not found in our records",
   owner_mismatch: "Not the owner we have for this plot",
   name_mismatch: "Name differs from our records",
+};
+
+/** Why the AI left a question for a person to send. */
+export const HOLD_LABELS: Record<HoldReason, string> = {
+  AUTO_OFF: "Automatic questions are off",
+  POSSIBLE_ATTACK: "The message contains hidden instructions, so check it before you answer",
+  ASKED_ENOUGH: "The AI has already asked twice",
+  REVEALS_DATA: "It mentions something from our records that the sender did not say",
+  TOO_OLD: "The message is more than a day old",
+  DAILY_LIMIT: "The AI has asked this person enough for today",
 };
 
 /** 4400000 → "44 lac", the way staff say it. */

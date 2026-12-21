@@ -34,7 +34,7 @@ describe('database schema', () => {
       `select table_name from information_schema.tables where table_schema = 'public' order by 1`,
     );
     expect(rows.map((r) => r.table_name)).toEqual([
-      'approved_records', 'attachments', 'blocks', 'customers', 'dealers', 'draft_records',
+      'approved_records', 'attachments', 'blocks', 'chat_messages', 'chat_settings', 'chats', 'customers', 'dealers', 'draft_records',
       'inbound_messages', 'installment_plans', 'installments', 'owners', 'payments', 'plots',
       'record_events', 'staff_users', 'stored_files',
     ]);

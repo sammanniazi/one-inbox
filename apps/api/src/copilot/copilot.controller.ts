@@ -9,7 +9,7 @@ import { COPILOT_AGENT_ID } from '@one-inbox/shared';
 import type { Request, Response } from 'express';
 import type { LlmClient } from '../agent/llm.js';
 import { LLM } from '../ai/ai.module.js';
-import { AuthGuard, CurrentUser, sessionFrom } from '../auth/auth.guard.js';
+import { ClerkGuard, AuthGuard, CurrentUser, sessionFrom } from '../auth/auth.guard.js';
 import type { SessionUser } from '../auth/session.js';
 import { RateLimiter } from '../common/rate-limit.js';
 import type { Database } from '../db/database.js';
@@ -21,9 +21,9 @@ import { readUpload, signUpload } from './upload-token.js';
 
 type Upload = { buffer: Buffer; originalname: string; mimetype: string; size: number };
 
-/** CopilotKit's runtime inside Nest: same session, same department scoping as every other route. */
+/** CopilotKit's runtime inside Nest: for the clerk only, with the same session as every other route. */
 @Controller()
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, ClerkGuard)
 export class CopilotController {
   private readonly limiter = new RateLimiter(20, 60_000);
   private readonly listener: ReturnType<typeof createCopilotNodeListener>;

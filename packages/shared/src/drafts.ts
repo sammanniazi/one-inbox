@@ -21,6 +21,9 @@ const lookedUpId = (tool: string) =>
   z.int().positive().nullable().describe(`Id returned by ${tool}. Null if not applicable or not found.`);
 
 /** Has no status or message id on purpose: the server decides both. */
+/** The only reasons to hold a record back for a question. */
+export const QuestionReason = z.enum(['missing_details', 'not_found', 'ambiguous', 'not_available', 'contradiction']);
+
 export const CreateDraftInput = z.strictObject({
   // A plain union, not a discriminated one: OpenAI strict mode supports anyOf but not oneOf.
   record: z.union([
@@ -37,6 +40,10 @@ export const CreateDraftInput = z.strictObject({
   customer_id: lookedUpId('find_customer'),
   summary: limitedText(300).trim().regex(/\S/).describe('One short English line for the inbox list.'),
   confidence: z.number().min(0).max(1).describe('How sure you are of the department and fields, 0 to 1.'),
+  question_reason: QuestionReason.nullable().describe(
+    'Why you ask. missing_details = a REQUIRED field is null; not_found / ambiguous = a lookup gave none or several; ' +
+    'not_available = SALES only: someone wants to BOOK a plot that is already booked or sold; contradiction = the message contradicts the records. Null when you do not ask.',
+  ),
   follow_up_question: limitedText(1000)
     .trim()
     .regex(/\S/)

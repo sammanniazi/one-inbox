@@ -1,4 +1,5 @@
-import type { Department, MessageChannel, ProcessingStatus, RecordStatus } from "@one-inbox/shared";
+import type {
+  AgentWork, ChatMessageStatus, Department, HoldReason, MessageChannel, ProcessingStatus, RecordStatus, WhatsappState } from "@one-inbox/shared";
 
 export type { Department, MessageChannel, RecordStatus };
 
@@ -79,6 +80,7 @@ export interface DraftDetail {
     model: string | null;
     promptVersion: string | null;
     rejectionReason: string | null;
+    supersededBy: number | null;
     reviewedAt: string | null;
     reviewer: string | null;
     missingFields: string[];
@@ -98,10 +100,66 @@ export interface DraftDetail {
   };
   attachments: { id: number; fileName: string | null; mimeType: string; sizeBytes: number }[];
   events: { id: number; field: string; before: unknown; after: unknown; createdAt: string; user: string | null }[];
+  /** What was said before this message, oldest first, for a record made from an answer. */
+  earlier: {
+    id: number;
+    rawText: string | null;
+    extractedText: string | null;
+    question: string | null;
+    attachments: { id: number; fileName: string | null; mimeType: string }[];
+  }[];
   siblings: { id: number; department: Department; status: RecordStatus }[];
+  /** Set for the clerk when the message came from WhatsApp. */
+  chat: { id: number; question: { id: number; status: ChatMessageStatus; holdReason: HoldReason | null; sentAt: string } | null } | null;
 }
 
-/** A message as admins see it, including the ones that produced no record. */
+export interface WhatsappStatus {
+  state: WhatsappState;
+  /** QR code as an image, for the clerk while a phone is being linked. */
+  qr: string | null;
+  phone: string | null;
+  autoAsk: boolean;
+}
+
+export interface ChatRow {
+  id: number;
+  name: string | null;
+  phone: string | null;
+  autoAsk: boolean;
+  lastMessageAt: string;
+  lastText: string | null;
+  /** Questions that a person has to send. */
+  held: number;
+  /** The AI is reading something from this chat now. */
+  working: boolean;
+}
+
+export interface ChatEntry {
+  id: number;
+  direction: "IN" | "OUT";
+  status: ChatMessageStatus;
+  text: string | null;
+  holdReason: HoldReason | null;
+  error: string | null;
+  sentAt: string;
+  sentBy: string | null;
+  isQuestion: boolean;
+  /** False once the record behind a question no longer waits for an answer. */
+  open: boolean;
+  fileId: number | null;
+  fileMime: string | null;
+  noRecord: "NO_ACTION" | "FAILED" | null;
+  records: { id: number; department: Department; status: RecordStatus }[];
+}
+
+export interface ChatDetail {
+  chat: { id: number; name: string | null; phone: string | null; autoAsk: boolean };
+  messages: ChatEntry[];
+  /** What the AI is doing with this chat now, oldest first. */
+  work: AgentWork[];
+}
+
+/** A message as the clerk sees it, including the ones that produced no record. */
 export interface MessageRow {
   id: number;
   channel: MessageChannel;

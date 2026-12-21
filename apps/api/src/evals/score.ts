@@ -11,6 +11,8 @@ export interface EvalCase {
   /** A real voice note or photo (path from the repo root), read with speech-to-text / vision like production. */
   file?: string;
   receivedAt?: string;
+  /** What came before, when `text` answers a question of ours. */
+  thread?: { originalText: string; question: string; waitingFor: Department[] };
   expect: {
     /** Expected drafts per department. `{}` = nothing should be drafted. `null` = departments not scored. */
     drafts: Partial<Record<Department, { status: RecordStatus; fields?: Record<string, unknown> }>> | null;

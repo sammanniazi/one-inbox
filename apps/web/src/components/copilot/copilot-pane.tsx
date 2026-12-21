@@ -2,8 +2,8 @@
 
 import { CopilotChatConfigurationProvider, CopilotChatMessageView, CopilotKitProvider } from "@copilotkit/react-core/v2";
 import { COPILOT_AGENT_ID, DEPARTMENT_NAMES } from "@one-inbox/shared";
-import { Eye, RotateCcw, Sparkles, SquarePen } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Eye, RotateCcw, Sparkles, SquarePen, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAiStatus } from "@/lib/use-ai-status";
 import { useCopilot } from "@/lib/use-copilot";
 import { useRecordForm, useWorkspace } from "@/lib/workspace";
@@ -54,13 +54,11 @@ function Conversation({ onNewChat }: { onNewChat: () => void }) {
 
   return (
     <section aria-label="Copilot" className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 pr-3 pl-5">
-        <Sparkles className="size-4 text-copilot" aria-hidden />
-        <h2 className="text-sm font-semibold">Copilot</h2>
+      <PaneHeader>
         {!empty && (
-          <button type="button" disabled={running} onClick={onNewChat} className="icon-btn ml-auto hover:bg-surface" title="New chat" aria-label="New chat"><SquarePen className="size-4" aria-hidden /></button>
+          <button type="button" disabled={running} onClick={onNewChat} className="icon-btn hover:bg-surface" title="New chat" aria-label="New chat"><SquarePen className="size-4" aria-hidden /></button>
         )}
-      </header>
+      </PaneHeader>
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-5">
         <div ref={thread} className="flex min-h-full flex-col pb-4">
           {empty ? (
@@ -89,6 +87,18 @@ function Conversation({ onNewChat }: { onNewChat: () => void }) {
   );
 }
 
+function PaneHeader({ children }: { children?: ReactNode }) {
+  const { setCopilotOpen } = useWorkspace();
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-2 pr-3 pl-5">
+      <Sparkles className="size-4 text-copilot" aria-hidden />
+      <h2 className="mr-auto text-sm font-semibold">Copilot</h2>
+      {children}
+      <button type="button" onClick={() => setCopilotOpen(false)} className="icon-btn hover:bg-surface max-lg:hidden" title="Close" aria-label="Close the copilot"><X className="size-4" aria-hidden /></button>
+    </header>
+  );
+}
+
 /** The gap before the first word. Intake shows its own steps, which say more. */
 function Thinking() {
   const { state } = useWorkspace();
@@ -109,7 +119,6 @@ function Looking({ running, onAsk }: { running: boolean; onAsk: (text: string) =
   const plot = typeof form.values.plot === "string" ? form.values.plot : null;
   const unsaved = Object.keys(form.pending).length;
   const asks = [
-    form.open && form.missing.length === 0 && "Approve this",
     form.open && form.missing.length > 0 && "What is missing?",
     plot && `What does ${plot} owe?`,
   ].filter((ask) => typeof ask === "string");
@@ -131,11 +140,11 @@ function Looking({ running, onAsk }: { running: boolean; onAsk: (text: string) =
 
 function CopilotOff() {
   return (
-    <section aria-label="Copilot" className="flex h-full flex-col px-5 pt-5">
-      <h2 className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="size-4 text-ink-3" aria-hidden />Copilot</h2>
-      <div className="mt-auto mb-8">
+    <section aria-label="Copilot" className="flex h-full flex-col">
+      <PaneHeader />
+      <div className="mt-auto mb-8 px-5">
         <p className="text-lg leading-snug font-semibold tracking-tight">The copilot is switched off here</p>
-        <p className="mt-2 text-sm text-ink-2">This server has no OpenAI key, so it cannot read new messages. You can still search, edit, approve, reject and move every record in the queue.</p>
+        <p className="mt-2 text-sm text-ink-2">This server has no OpenAI key, so it cannot read new messages. You can still search, complete and move every record in the queue.</p>
         <p className="mt-3 text-sm text-ink-2">To switch it on, set <code className="rounded bg-surface px-1 py-0.5 text-[13px]">OPENAI_API_KEY</code> on the API and restart it.</p>
       </div>
     </section>

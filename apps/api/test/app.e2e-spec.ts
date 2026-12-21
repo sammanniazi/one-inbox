@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { LLM, STT, VISION } from '../src/ai/ai.module.js';
 import { AppModule } from '../src/app.module.js';
+import { readUpload } from '../src/copilot/upload-token.js';
 import { seedDatabase } from '../src/db/seed/seed-database.js';
 import { createTestDb, type TestDb } from './support/test-db.js';
 
@@ -51,8 +52,15 @@ describe('One Inbox API (e2e)', () => {
       await http().post('/copilot/uploads').expect(401);
     });
 
+    it('is for the clerk only', async () => {
+      const sales = await login('sales@oneinbox.test');
+      await run(sales).expect(403);
+      await http().get('/copilotkit/info').set('Cookie', sales).expect(403);
+      await http().post('/copilot/uploads').set('Cookie', sales).attach('file', Buffer.from('png'), { filename: 'slip.png', contentType: 'image/png' }).expect(403);
+    });
+
     it('streams AG-UI events that a proxy may not hold back', async () => {
-      const res = await run(await login('sales@oneinbox.test')).expect(200);
+      const res = await run(await login('admin@oneinbox.test')).expect(200);
       expect(res.headers['content-type']).toContain('text/event-stream');
       expect(res.headers['cache-control']).toContain('no-transform');
       expect(res.text).toContain('RUN_STARTED');
@@ -60,19 +68,24 @@ describe('One Inbox API (e2e)', () => {
     });
 
     it('does not expose the runtime routes the chat does not use', async () => {
-      const cookie = await login('sales@oneinbox.test');
+      const cookie = await login('admin@oneinbox.test');
       for (const path of ['threads', 'threads/t/messages', 'cpk-debug-events', 'memories']) await http().get(`/copilotkit/${path}`).set('Cookie', cookie).expect(404);
     });
 
     it('keeps an uploaded photo private to the person who attached it', async () => {
-      const [sales, finance] = [await login('sales@oneinbox.test'), await login('finance@oneinbox.test')];
+      const [admin, finance] = [await login('admin@oneinbox.test'), await login('finance@oneinbox.test')];
+      const { id } = (await http().get('/auth/me').set('Cookie', admin).expect(200)).body.user;
       const png = { filename: 'slip.png', contentType: 'image/png' };
-      const { body } = await http().post('/copilot/uploads').set('Cookie', sales).attach('file', Buffer.from('png'), png).expect(201);
+      const { body } = await http().post('/copilot/uploads').set('Cookie', admin).attach('file', Buffer.from('png'), png).expect(201);
       const path = body.url.replace('/api', '');
-      const res = await http().get(path).set('Cookie', sales).expect(200);
+      const res = await http().get(path).set('Cookie', admin).expect(200);
       expect(res.headers['cache-control']).toBe('private, no-cache');
-      await http().get(path).set('Cookie', finance).expect(404);
-      await http().post('/copilot/uploads').set('Cookie', sales).attach('file', Buffer.from('<x>'), { filename: 'x.html', contentType: 'text/html' }).expect(400);
+      await http().get(path).set('Cookie', finance).expect(403);
+      // Another admin's link does not work either.
+      const token = path.split('/').at(-1);
+      expect(await readUpload(token, id)).not.toBeNull();
+      expect(await readUpload(token, id + 1)).toBeNull();
+      await http().post('/copilot/uploads').set('Cookie', admin).attach('file', Buffer.from('<x>'), { filename: 'x.html', contentType: 'text/html' }).expect(400);
     });
   });
 
@@ -97,9 +110,19 @@ describe('One Inbox API (e2e)', () => {
     expect((await http().get('/auth/me').set('Cookie', sales).expect(200)).body.user).toMatchObject({ department: 'SALES' });
     await http().get(`/drafts/${d.id}`).set('Cookie', finance).expect(404);
     await http().post(`/drafts/${d.id}/approve`).set('Cookie', finance).expect(404);
+    await http().post(`/drafts/${d.id}/approve`).set('Cookie', await login('admin@oneinbox.test')).expect(403);
     await http().post(`/drafts/${d.id}/approve`).set('Cookie', sales).expect(201);
     await http().post(`/drafts/${d.id}/approve`).set('Cookie', sales).expect(409);
     await http().get('/messages').set('Cookie', sales).expect(403);
+  });
+
+  it('keeps WhatsApp and new messages for the clerk', async () => {
+    const [clerk, sales] = [await login('admin@oneinbox.test'), await login('sales@oneinbox.test')];
+    await http().get('/whatsapp').set('Cookie', clerk).expect(200);
+    await http().get('/chats').set('Cookie', clerk).expect(200);
+    for (const path of ['/whatsapp', '/chats', '/chats/1']) await http().get(path).set('Cookie', sales).expect(403);
+    for (const path of ['/whatsapp/connect', '/whatsapp/logout', '/chats/1/messages', '/chat-messages/1/send', '/messages']) await http().post(path).set('Cookie', sales).send({ text: 'Hi' }).expect(403);
+    await http().patch('/chats/1').set('Cookie', sales).send({ autoAsk: false }).expect(403);
   });
 
   it('accepts a text message and queues it', async () => {

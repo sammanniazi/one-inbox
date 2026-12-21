@@ -5,10 +5,11 @@ import type { z } from 'zod';
 import type { Database } from '../db/database.js';
 import { customers, dealers, draftRecords, owners, plots } from '../db/schema/index.js';
 import { byName } from './matching.js';
+import { conversationOf, onlyStated, unaskedProblems, unstatedProblems } from './stated.js';
 import { defineTool } from './tool.js';
 
 type Draft = z.infer<typeof CreateDraftInput>;
-type PlotRow = { code: string; ownerId: number | null } | undefined;
+type PlotRow = { code: string; ownerId: number | null; status: string } | undefined;
 
 export const createDraft = defineTool({
   name: 'create_draft',
@@ -20,15 +21,29 @@ export const createDraft = defineTool({
   inputSchema: CreateDraftInput,
   outputSchema: CreateDraftOutput,
   readOnly: false,
-  async execute({ db, messageId }, input): Promise<z.input<typeof CreateDraftOutput>> {
+  async execute({ db, messageId }, proposed): Promise<z.input<typeof CreateDraftOutput>> {
     if (messageId === null) throw new Error('create_draft needs an inbound message to attach the draft to');
 
+    const conversation = await conversationOf(db, messageId);
+    const input: Draft = { ...proposed, record: onlyStated(proposed.record, conversation) };
     const { record, follow_up_question } = input;
     const missing = missingRequiredFields(record.department, record.fields);
     const [plot, people] = await Promise.all([loadPlot(db, input.plot_id), checkPeople(db, input)]);
-    const problems = [...fieldProblems(input, missing), ...plotProblems(input, plot), ...people.problems];
+    const problems = [...unstatedProblems(input, conversation), ...fieldProblems(input, missing), ...unaskedProblems(input, missing), ...questionProblems(input, missing, plot), ...plotProblems(input, plot), ...people.problems];
     if (problems.length > 0) {
       return { result: 'rejected', draft_id: null, status: null, flags: [], missing_fields: missing, problems };
+    }
+
+    // The model sometimes repeats a call that already worked. The same record twice is one record.
+    const [same] = await db
+      .select({ id: draftRecords.id, status: draftRecords.status, flags: draftRecords.flags })
+      .from(draftRecords)
+      .where(and(eq(draftRecords.messageId, messageId), eq(draftRecords.department, record.department), sql`${draftRecords.fields} = ${JSON.stringify(record.fields)}::jsonb`,
+        sql`(${draftRecords.followUpQuestion}, ${draftRecords.plotId}, ${draftRecords.ownerId}, ${draftRecords.dealerId}, ${draftRecords.customerId}) is not distinct from
+          (${follow_up_question}::text, ${input.plot_id}::bigint, ${input.owner_id}::bigint, ${input.dealer_id}::bigint, ${input.customer_id}::bigint)`))
+      .limit(1);
+    if (same && (same.status === 'NEEDS_INFO' || same.status === 'PENDING_REVIEW')) {
+      return { result: 'created', draft_id: same.id, status: same.status, flags: same.flags as DraftFlag[], missing_fields: missing, problems: [] };
     }
 
     const status = follow_up_question === null ? 'PENDING_REVIEW' : 'NEEDS_INFO';
@@ -81,6 +96,8 @@ async function samePaymentDrafts(db: Database, messageId: number, { record, plot
         eq(draftRecords.plotId, plot_id),
         ne(draftRecords.messageId, messageId),
         ne(draftRecords.status, 'REJECTED'),
+        // Not the draft this one replaces, now that the sender has answered.
+        sql`not (${draftRecords.status} = 'NEEDS_INFO' and ${draftRecords.messageId} = coalesce((select m.parent_id from inbound_messages m where m.id = ${messageId}), 0))`,
         sql`(${draftRecords.fields}->>'amount_pkr')::bigint = ${amount}`,
         gt(draftRecords.createdAt, new Date(Date.now() - DUPLICATE_PAYMENT_DAYS * 86_400_000)),
       ),
@@ -91,7 +108,7 @@ async function samePaymentDrafts(db: Database, messageId: number, { record, plot
 async function loadPlot(db: Database, plotId: number | null): Promise<PlotRow> {
   if (plotId === null) return undefined;
   const [plot] = await db
-    .select({ code: plots.code, ownerId: plots.ownerId })
+    .select({ code: plots.code, ownerId: plots.ownerId, status: plots.status })
     .from(plots)
     .where(eq(plots.id, plotId));
   return plot;
@@ -100,6 +117,21 @@ async function loadPlot(db: Database, plotId: number | null): Promise<PlotRow> {
 function fieldProblems({ follow_up_question }: Draft, missing: string[]): string[] {
   if (missing.length === 0 || follow_up_question !== null) return [];
   return [`Missing required fields: ${missing.join(', ')}. Ask the sender with follow_up_question; never guess.`];
+}
+
+/** A complete record goes straight to its department, so a question about optional details must not hold it back. */
+function questionProblems({ record, follow_up_question, question_reason }: Draft, missing: string[], plot: PlotRow): string[] {
+  if (follow_up_question === null) return [];
+  const drop = 'If nothing else is unclear, set follow_up_question and question_reason to null and call create_draft again.';
+  if (missing.length === 0 && (question_reason === null || question_reason === 'missing_details')) {
+    return [`No required field is missing, and optional details are never asked for. ${drop}`];
+  }
+  if (missing.length === 0 && question_reason === 'not_available') {
+    // Possession, transfer, payments and complaints are about plots that are already sold.
+    if (record.department !== 'SALES') return [`A booked or sold plot is normal for ${record.department}. ${drop}`];
+    if (plot?.status === 'AVAILABLE') return [`Plot ${plot.code} is AVAILABLE. ${drop}`];
+  }
+  return [];
 }
 
 function plotProblems({ record, plot_id, follow_up_question }: Draft, plot: PlotRow): string[] {

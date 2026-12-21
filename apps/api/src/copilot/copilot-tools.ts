@@ -3,12 +3,13 @@ import {
   missingRequiredFields, RECORD_SCHEMAS, toInput, toValue, ViewStatus, withEdits,
 } from '@one-inbox/shared';
 import { z } from 'zod';
+import { maskBankDetails, unmaskBankDetails } from '../agent/mask.js';
 import type { SessionUser } from '../auth/session.js';
 import type { Database } from '../db/database.js';
 import type { DraftsService } from '../drafts/drafts.service.js';
+import { applyProgress } from '../inbox/activity.js';
 import type { InboxService } from '../inbox/inbox.service.js';
 import { TOOLS } from '../tools/registry.js';
-import { applyProgress } from './activity.js';
 import type { ChatUpload } from './upload-token.js';
 import type { WorkspaceSession } from './workspace-session.js';
 
@@ -59,7 +60,10 @@ const fileMessage = tool({
     sender_name: limitedText(200).nullable().describe('Who sent the message, only if the user says so ("from Imran:") or it is signed. Never a client or owner it talks about.'),
   }),
   async execute({ inbox, drafts, user, session, uploads, userTexts }, input): Promise<IntakeResult[] | { error: string }> {
-    const text = input.text?.trim() || null;
+    // The model saw account numbers masked, so put the user's own digits back before filing.
+    const copied = input.text?.trim() || null;
+    const source = copied && userTexts.findLast((typed) => squash(maskBankDetails(typed)).includes(squash(maskBankDetails(copied))));
+    const text = copied && source ? unmaskBankDetails(copied, source) : copied;
     if (!text && uploads.length === 0) return { error: 'There is no message to file. Ask the user to paste it, record it or attach it.' };
     // The model may trim the message but not rewrite it: what is filed must be what the user pasted.
     if (text && !userTexts.some((typed) => squash(typed).includes(squash(text)))) {
@@ -132,7 +136,7 @@ const editRecord = tool({
   name: 'edit_record',
   description:
     'Fill in or change fields of an open record. The changes appear in the form, highlighted as yours, and are NOT saved: the ' +
-    'user saves or approves them. Only use values the user or the record itself states.',
+    'user saves them. Only use values the user or the record itself states.',
   inputSchema: z.strictObject({
     record_id: recordId,
     changes: z.array(z.strictObject({
@@ -171,8 +175,8 @@ const editRecord = tool({
 const proposeDecision = tool({
   name: 'propose_decision',
   description:
-    'Show the user a card to approve, reject or move a record. You cannot do any of these yourself: only the user pressing the ' +
-    'button on the card does. Use it when the user asks for the decision.',
+    'Show the user a card to move a record to another department, or to reject (close) one that is still incomplete. You cannot ' +
+    'do this yourself: only the user pressing the button on the card does. Approving belongs to the department.',
   inputSchema: z.strictObject({
     record_id: recordId,
     action: DecisionAction,
@@ -181,6 +185,9 @@ const proposeDecision = tool({
   }),
   async execute(context, { record_id, action, reason, department }) {
     const record = await describeRecord(context, record_id);
+    const isClerk = !context.user.department;
+    if (isClerk && action === 'approve') return { error: `Only the department can approve. ${record.missing.length > 0 ? 'This record still has missing fields, so it was not sent yet.' : 'A complete record goes to it once saved.'}` };
+    if (isClerk && action === 'reject' && record.status === 'PENDING_REVIEW') return { error: 'This record is with its department, which approves or rejects it.' };
     if (!['PENDING_REVIEW', 'NEEDS_INFO'].includes(record.status)) return { error: `This record is already ${record.status}.` };
     if (action === 'move' && (!department || department === record.department)) return { error: 'Say which other department to move it to.' };
     if (action === 'reject' && (reason?.trim().length ?? 0) < 3) return { error: 'Ask the user why it should be rejected.' };

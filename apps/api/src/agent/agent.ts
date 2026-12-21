@@ -1,4 +1,4 @@
-import type { MessageChannel } from '@one-inbox/shared';
+import type { Department, MessageChannel } from '@one-inbox/shared';
 import { inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '../db/database.js';
@@ -27,7 +27,13 @@ export interface AgentMessage {
   readonly extractedText: string | null;
   readonly receivedAt: Date;
   /** Earlier message and the follow-up question this one answers. */
-  readonly thread?: { readonly originalText: string; readonly question: string } | null;
+  readonly thread?: {
+    /** The first message and any earlier questions and answers. */
+    readonly originalText: string;
+    readonly question: string;
+    /** Departments whose draft waits for this answer; the others are already filed. */
+    readonly waitingFor?: readonly Department[];
+  } | null;
   /** Server-side flags already raised on the message (e.g. possible_duplicate), copied onto its drafts. */
   readonly flags?: readonly string[];
   /** Optional images passed straight to a vision-capable model. */
@@ -95,9 +101,16 @@ export function renderMessage(message: AgentMessage, today: string): string {
       '<message>',
       `Earlier message: ${fence(message.thread.originalText)}`,
       `Our question: ${fence(message.thread.question)}`,
-      `Sender's answer: ${fence(message.text ?? '')}`,
+      `Sender's answer: ${fence([message.text, message.extractedText].filter(Boolean).join('\n'))}`,
       '</message>',
     );
+    if (message.thread.waitingFor?.length) {
+      lines.push(
+        `Waiting for this answer: ${message.thread.waitingFor.join(', ')}. Draft each of these again in full, using the earlier message and the answer. ` +
+          'Everything else in the earlier message is already filed: do not draft it again. ' +
+          'If the answer raises something new, draft that as well.',
+      );
+    }
   } else {
     lines.push('<message>', fence(message.text ?? ''));
     if (message.extractedText) lines.push(`[Text read from attachment]\n${fence(message.extractedText)}`);
@@ -162,7 +175,7 @@ export async function runAgent(deps: AgentDeps, message: AgentMessage): Promise<
               if (!tool) throw new Error(`Unknown tool "${call.name}"`);
               entry.output = await tool.run(context, entry.input);
               const created = entry.output as { result?: string; draft_id?: number | null };
-              if (tool.name === 'create_draft' && created.result === 'created' && created.draft_id) {
+              if (tool.name === 'create_draft' && created.result === 'created' && created.draft_id && !draftIds.includes(created.draft_id)) {
                 draftIds.push(created.draft_id);
               }
             }

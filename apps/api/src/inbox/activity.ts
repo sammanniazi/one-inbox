@@ -1,5 +1,5 @@
 import { type Activity, type ActivityStep, stepDetail, stepLabel } from '@one-inbox/shared';
-import type { ProcessProgress } from '../inbox/inbox.service.js';
+import type { ProcessProgress } from './inbox.service.js';
 
 /** The activity after one more progress event. */
 export function applyProgress(activity: Activity, progress: ProcessProgress): Activity {

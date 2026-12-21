@@ -33,5 +33,5 @@ export const blank = (department: Department) =>
 export const draftArgs = (department: Department, fields: object, rest: object = {}) => ({
   record: { department, fields: { ...blank(department), ...fields } },
   plot_id: null, owner_id: null, dealer_id: null, customer_id: null,
-  summary: 'Test', confidence: 0.9, follow_up_question: null, flags: [], ...rest,
+  summary: 'Test', confidence: 0.9, follow_up_question: null, question_reason: null, flags: [], ...rest,
 });

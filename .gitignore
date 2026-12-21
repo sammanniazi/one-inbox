@@ -18,3 +18,6 @@ evals/results/*.json
 
 # Demo video build output
 demo-video/
+
+# WhatsApp login of the linked phone: whoever has these files can read and send its messages
+.whatsapp/

@@ -1,4 +1,4 @@
-import { createParamDecorator, Injectable, UnauthorizedException, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import { createParamDecorator, ForbiddenException, Injectable, UnauthorizedException, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import { readCookie, SESSION_COOKIE, verifySession, type SessionUser } from './session.js';
 
@@ -19,6 +19,16 @@ export class AuthGuard implements CanActivate {
     const user = await sessionFrom(request.headers);
     if (!user) throw new UnauthorizedException('Please sign in');
     request.user = user;
+    return true;
+  }
+}
+
+/** Only the clerk (role ADMIN), who belongs to no department. Goes after AuthGuard, which finds the user. */
+@Injectable()
+export class ClerkGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const { user } = context.switchToHttp().getRequest<AuthedRequest>();
+    if (!user || user.department) throw new ForbiddenException('Only the clerk can do this');
     return true;
   }
 }

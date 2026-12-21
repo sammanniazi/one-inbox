@@ -33,7 +33,7 @@ export const CUSTOMERS = [
   { name: 'Zeeshan Haq', kind: 'CUSTOMER' as const },
 ].map((customer, i) => ({ ...customer, phone: fakePhone(301 + i) }));
 
-/** One login per department (e.g. file.transfer.possession@oneinbox.test) plus an admin. */
+/** One login per department (e.g. file.transfer.possession@oneinbox.test) plus the clerk, whose role is ADMIN. */
 export const STAFF = [
   ...DEPARTMENTS.map((department) => ({
     email: `${department.toLowerCase().replaceAll('_', '.')}@oneinbox.test`,
@@ -41,5 +41,5 @@ export const STAFF = [
     role: 'STAFF' as const,
     department,
   })),
-  { email: 'admin@oneinbox.test', name: 'admin test user', role: 'ADMIN' as const, department: null },
+  { email: 'admin@oneinbox.test', name: 'clerk test user', role: 'ADMIN' as const, department: null },
 ];

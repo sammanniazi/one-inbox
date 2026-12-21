@@ -93,6 +93,13 @@ describe('CopilotAgent', () => {
     expect(results[0].error).toMatch(/word for word/);
   });
 
+  it('files the original message when the model only saw its account number masked', async () => {
+    const typed = `${BOOKING}. Paise account no 0102-0105894321 mein bheje`;
+    const { results } = await run(admin, [file(typed.replace('0102-0105894321', '****4321')), text('ok')], { content: typed, intake: intakeBooking });
+    const { rows } = await t.client.query('select raw_text from inbound_messages where id = $1', [results[0][0].messageId]);
+    expect(rows[0]).toEqual({ raw_text: typed });
+  });
+
   it('files an uploaded voice note with its transcript', async () => {
     const storage = new StorageService(t.db);
     const saved = await storage.save(Buffer.from('audio'), 'note.webm');
@@ -150,8 +157,11 @@ describe('CopilotAgent', () => {
 
   it('only shows a card for a decision; the record does not change', async () => {
     const id = await makeDraft();
-    const { results } = await run(admin, [reply(call('propose_decision', { record_id: id, action: 'approve', reason: 'looks fine', department: null }))]);
-    expect(results[0]).toMatchObject({ action: 'approve', reason: null, missing: [] });
+    const propose = (action: string, department: string | null) => run(admin, [reply(call('propose_decision', { record_id: id, action, reason: 'looks fine', department })), text('ok')]);
+    expect((await propose('move', 'FINANCE')).results[0]).toMatchObject({ action: 'move', department: 'FINANCE' });
+    // Deciding on a complete record is the department's job, not the clerk's.
+    expect((await propose('approve', null)).results[0].error).toMatch(/Only the department can approve/);
+    expect((await propose('reject', null)).results[0].error).toMatch(/with its department/);
     expect((await draftRow(id)).status).toBe('PENDING_REVIEW');
   });
 

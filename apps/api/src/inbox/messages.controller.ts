@@ -1,20 +1,20 @@
 import {
-  BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, NotFoundException,
+  BadRequestException, Body, Controller, Get, Headers, HttpCode, Inject, NotFoundException,
   Param, Post, Req, Res, UnauthorizedException, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MessageChannel } from '@one-inbox/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { AuthGuard, CurrentUser } from '../auth/auth.guard.js';
+import { AuthGuard, ClerkGuard, CurrentUser } from '../auth/auth.guard.js';
 import type { SessionUser } from '../auth/session.js';
 import { RateLimiter } from '../common/rate-limit.js';
 import { secretMatches } from '../common/secret.js';
 import { idParam, parseOr400 } from '../common/validate.js';
 import type { Database } from '../db/database.js';
-import { attachments, draftRecords, inboundMessages } from '../db/schema/index.js';
+import { attachments, inboundMessages } from '../db/schema/index.js';
 import { DraftsService } from '../drafts/drafts.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { emailAsText, parseEmail } from './email.js';
@@ -52,7 +52,7 @@ export class MessagesController {
 
   /** Text, voice note, image or .eml upload from the web inbox. Returns at once; the agent runs in the background. */
   @Post('messages')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, ClerkGuard)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
   async create(@CurrentUser() user: SessionUser, @Body() body: unknown, @UploadedFile() file?: Upload) {
     this.limiter.check(`user:${user.id}`);
@@ -85,11 +85,10 @@ export class MessagesController {
     return { id: created.id, status: 'QUEUED', flags: created.flags };
   }
 
-  /** Recent messages, including ones that produced no draft. Admins only: staff work from their drafts. */
+  /** Recent messages, including ones that produced no draft. For the clerk: departments work from their records. */
   @Get('messages')
-  @UseGuards(AuthGuard)
-  async list(@CurrentUser() user: SessionUser) {
-    if (user.department) throw new ForbiddenException('Only admins see every message');
+  @UseGuards(AuthGuard, ClerkGuard)
+  async list() {
     return this.db
       .select({
         id: inboundMessages.id, channel: inboundMessages.channel, sender: inboundMessages.sender, senderName: inboundMessages.senderName,
@@ -101,9 +100,9 @@ export class MessagesController {
       .limit(100);
   }
 
-  /** Processing status, for the page that just sent the message. Shows only drafts the user may open. */
+  /** Processing status, for the page that just sent the message. */
   @Get('messages/:id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, ClerkGuard)
   async status(@CurrentUser() user: SessionUser, @Param('id') id: string) {
     const messageId = idParam(id);
     const [message] = await this.db
@@ -111,20 +110,14 @@ export class MessagesController {
       .from(inboundMessages)
       .where(eq(inboundMessages.id, messageId));
     if (!message) throw new NotFoundException('Message not found');
-    const drafts = await this.db
-      .select({ id: draftRecords.id, department: draftRecords.department, status: draftRecords.status, summary: draftRecords.summary })
-      .from(draftRecords)
-      .where(and(eq(draftRecords.messageId, messageId), user.department ? eq(draftRecords.department, user.department) : undefined));
-    // The agent note can quote another department's content, so staff see it only for their own drafts.
-    const mayReadNote = !user.department || drafts.length > 0;
-    return { ...message, agentNote: mayReadNote ? message.agentNote : null, drafts };
+    const { drafts } = await this.drafts.intakeResult(user, messageId);
+    return { ...message, drafts };
   }
 
   @Post('messages/:id/retry')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, ClerkGuard)
   @HttpCode(200)
-  async retry(@CurrentUser() user: SessionUser, @Param('id') id: string) {
-    if (user.department) throw new ForbiddenException('Only admins can retry messages');
+  async retry(@Param('id') id: string) {
     return { retried: await this.inbox.retry(idParam(id)) };
   }
 

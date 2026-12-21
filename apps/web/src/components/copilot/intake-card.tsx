@@ -1,8 +1,9 @@
 "use client";
 
-import { type ActivityStep, DEPARTMENT_NAMES, type DraftCard, IntakeResult } from "@one-inbox/shared";
-import { Check, ChevronRight, CircleHelp, LoaderCircle, X } from "lucide-react";
+import { DEPARTMENT_NAMES, type DraftCard, IntakeResult } from "@one-inbox/shared";
+import { ChevronRight, CircleHelp } from "lucide-react";
 import { Flag, Written } from "@/components/ui/bits";
+import { Steps } from "@/components/ui/steps";
 import { hasUrdu, parseJson } from "@/lib/format";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -33,31 +34,10 @@ function Intake({ intake }: { intake: IntakeResult }) {
       {intake.flags.includes("possible_injection") && <Flag flag="possible_injection" />}
       {intake.drafts.map((draft) => <DraftLink key={draft.id} draft={draft} />)}
       {intake.routedElsewhere > 0 && <p className="text-sm text-ink-2">{intake.routedElsewhere} {intake.routedElsewhere === 1 ? "record" : "records"} went to other departments.</p>}
-      {intake.outcome === "FAILED" && <p className="text-sm text-alert">This message could not be read. It is kept, and an admin can try it again.</p>}
+      {intake.outcome === "FAILED" && <p className="text-sm text-alert">This message could not be read. It is kept, and you can try it again under No record.</p>}
       {intake.outcome === "NO_ACTION" && <p className="text-sm text-ink-2">No record needed.</p>}
     </div>
   );
-}
-
-function Steps({ steps, running = false }: { steps: ActivityStep[]; running?: boolean }) {
-  return (
-    <ol className="space-y-1.5 text-sm" aria-live={running ? "polite" : undefined}>
-      {steps.map((step) => (
-        <li key={step.id} className="animate-arrive flex items-baseline gap-2">
-          <StepIcon status={step.status} />
-          <span className="min-w-0">{step.label}{step.detail && <span className="ml-1.5 text-xs text-ink-3">{step.detail}</span>}</span>
-        </li>
-      ))}
-      {running && !steps.some((step) => step.status === "running") && (
-        <li className="flex items-baseline gap-2 text-ink-2"><StepIcon status="running" /> {steps.length === 0 ? "Reading the message" : "Thinking"}</li>
-      )}
-    </ol>
-  );
-}
-
-function StepIcon({ status }: { status: ActivityStep["status"] }) {
-  const Icon = { running: LoaderCircle, done: Check, failed: X }[status];
-  return <Icon className={`size-3.5 shrink-0 translate-y-0.5 ${status === "failed" ? "text-ask" : "text-copilot"} ${status === "running" ? "animate-spin" : ""}`} aria-label={status} />;
 }
 
 function DraftLink({ draft }: { draft: DraftCard }) {

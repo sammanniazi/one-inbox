@@ -3,12 +3,13 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { Written } from "@/components/ui/bits";
-import { api, errorText } from "@/lib/api";
+import { api, type DraftDetail, errorText } from "@/lib/api";
+import { dateTime, HOLD_LABELS } from "@/lib/format";
 import { useAiStatus } from "@/lib/use-ai-status";
 import { useWorkspace } from "@/lib/workspace";
 
 /** The question to send back, in the sender's language, and a place for the answer. */
-export function QuestionCard({ draftId, question }: { draftId: number; question: string }) {
+export function QuestionCard({ draftId, question, chat }: { draftId: number; question: string; chat: DraftDetail["chat"] }) {
   const { notify, refresh } = useWorkspace();
   const ai = useAiStatus();
   const [answer, setAnswer] = useState("");
@@ -24,6 +25,22 @@ export function QuestionCard({ draftId, question }: { draftId: number; question:
       notify("Could not copy. Select the text instead.", "error");
     }
   }
+
+  async function sendOnWhatsapp(id: number) {
+    setBusy(true);
+    try {
+      await api(`/chat-messages/${id}/send`, { method: "POST" });
+      notify("Sent on WhatsApp");
+    } catch (error) {
+      notify(errorText(error), "error");
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  const asked = chat?.question;
+  const canSend = asked?.status === "HELD" || asked?.status === "FAILED";
 
   async function send() {
     setBusy(true);
@@ -50,6 +67,13 @@ export function QuestionCard({ draftId, question }: { draftId: number; question:
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
+      {asked?.status === "SENT" && <p className="mt-2 text-xs text-ink-2">Asked on WhatsApp, {dateTime(asked.sentAt)}. The answer will update this record.</p>}
+      {asked && canSend && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-quiet" disabled={busy} onClick={() => void sendOnWhatsapp(asked.id)}>Send on WhatsApp</button>
+          <p className="min-w-0 flex-1 text-xs text-ink-2">{asked.holdReason ? HOLD_LABELS[asked.holdReason] : "It could not be sent"}.</p>
+        </div>
+      )}
       {ai === "on" && (
         <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <label className="min-w-0 flex-1">

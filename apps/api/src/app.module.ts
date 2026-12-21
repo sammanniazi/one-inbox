@@ -12,6 +12,11 @@ import { InboxService } from './inbox/inbox.service.js';
 import { MessagesController } from './inbox/messages.controller.js';
 import { McpController } from './mcp/mcp.controller.js';
 import { StorageService } from './storage/storage.service.js';
+import { ChatsController } from './whatsapp/chats.controller.js';
+import { ChatsQuery } from './whatsapp/chats.query.js';
+import { ChatsService } from './whatsapp/chats.service.js';
+import { transportFromEnv } from './whatsapp/transport-env.js';
+import { CHAT_TRANSPORT } from './whatsapp/transport.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -28,7 +33,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'api',
     }),
   ],
-  controllers: [HealthController, AuthController, DraftsController, MessagesController, McpController, CopilotController],
-  providers: [StorageService, InboxService, DraftsService],
+  controllers: [HealthController, AuthController, DraftsController, MessagesController, McpController, CopilotController, ChatsController],
+  providers: [StorageService, InboxService, DraftsService, ChatsService, ChatsQuery, { provide: CHAT_TRANSPORT, useFactory: transportFromEnv }],
 })
 export class AppModule {}

@@ -6,11 +6,12 @@ import {
 } from "@one-inbox/shared";
 import type { Operation } from "fast-json-patch";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useState } from "react";
-import { api, type DraftDetail, type DraftRow, errorText, type Stat } from "./api";
+import { api, type DraftDetail, type DraftRow, errorText, type Stat, type WhatsappStatus } from "./api";
 import { isOpen } from "./format";
 import { useSession } from "./session";
 import { useQueue } from "./use-queue";
 import { useRecord } from "./use-record";
+import { useWhatsapp } from "./use-whatsapp";
 import { workspaceReducer } from "./workspace-reducer";
 
 export interface Decision {
@@ -33,11 +34,23 @@ interface WorkspaceValue {
   decided: Record<number, DecisionAction>;
   setView(view: Partial<QueueView>): void;
   open(id: number | null): void;
+  /** The WhatsApp chat shown in place of the record. */
+  chatId: number | null;
+  openChat(id: number): void;
+  /** The clerk gathers details for every department, with WhatsApp and the copilot. Departments decide. The API enforces both. */
+  isClerk: boolean;
+  /** The copilot panel on a desk. A phone has a tab for it instead. */
+  copilotOpen: boolean;
+  setCopilotOpen(open: boolean): void;
+  whatsapp: WhatsappStatus | null;
+  reloadWhatsapp(): Promise<void>;
   edit(field: string, value: string): void;
   undo(field: string): void;
   discard(): void;
   applyDelta(delta: Operation[]): void;
   save(): Promise<boolean>;
+  /** Saves an incomplete record that now has everything, which hands it to its department. */
+  send(): Promise<boolean>;
   decide(decision: Decision): Promise<boolean>;
   refresh(): Promise<void>;
   notify(text: string, tone?: Notice["tone"]): void;
@@ -61,9 +74,15 @@ const DONE_TEXT: Record<DecisionAction, string> = { approve: "Approved and saved
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
+  const isClerk = user !== null && user.department === null;
   const [state, dispatch] = useReducer(workspaceReducer, undefined, initialState);
   const { rows, stats, error: queueError, reload: reloadQueue } = useQueue(state.view);
   const { detail, error: recordError, reload: reloadRecord } = useRecord(state.recordId);
+  const { status: whatsapp, reload: reloadWhatsapp } = useWhatsapp(isClerk);
+  // Remembers the record it was opened over, so a record opened by the copilot takes the pane back.
+  const [chat, setChat] = useState<{ id: number; over: number | null } | null>(null);
+  const chatId = chat && chat.over === state.recordId ? chat.id : null;
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [decided, setDecided] = useState<Record<number, DecisionAction>>({});
 
@@ -106,6 +125,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, [attempt, detail, persistEdits]);
 
+  const send = useCallback(async () => {
+    if (!detail) return false;
+    const { id, department, fields } = detail.draft;
+    return attempt(async () => {
+      const { status } = await api<{ status: RecordStatus }>(`/drafts/${id}`, { method: "PATCH", json: { fields: withEdits(department, fields, state.edits[id]) } });
+      dispatch({ type: "clear", id });
+      return status === "PENDING_REVIEW" ? `Sent to ${DEPARTMENT_NAMES[department]}` : "Saved. Some details are still missing";
+    });
+  }, [attempt, detail, state.edits]);
+
   const decide = useCallback(async ({ recordId, action, reason, department }: Decision) => attempt(async () => {
     const { draft } = detail?.draft.id === recordId ? detail : await api<DraftDetail>(`/drafts/${recordId}`);
     // A rejected record keeps what it had: edits only matter if the record lives on.
@@ -117,17 +146,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setDecided((all) => ({ ...all, [recordId]: action }));
     const leaves = action !== "move" || (user?.department && user.department !== department);
     if (leaves && state.recordId === recordId) dispatch({ type: "open", id: nextRecord(rows, recordId) });
-    return action === "move" && department ? `Moved to ${DEPARTMENT_NAMES[department]}` : DONE_TEXT[action];
-  }), [attempt, detail, persistEdits, rows, state.recordId, user]);
+    return action === "move" && department ? `Moved to ${DEPARTMENT_NAMES[department]}` : action === "reject" && isClerk ? "Request closed" : DONE_TEXT[action];
+  }), [attempt, detail, persistEdits, rows, state.recordId, user, isClerk]);
 
   const value = useMemo<WorkspaceValue>(() => ({
-    state, rows, stats, queueError, detail, recordError, notice, decided, applyDelta, save, decide, refresh, notify,
+    state, rows, stats, queueError, detail, recordError, notice, decided, applyDelta, save, send, decide, refresh, notify,
     setView: (view) => dispatch({ type: "view", view }),
-    open: (id) => dispatch({ type: "open", id }),
+    open: (id) => {
+      setChat(null);
+      dispatch({ type: "open", id });
+    },
+    chatId, whatsapp, reloadWhatsapp, isClerk, copilotOpen, setCopilotOpen,
+    openChat: (id) => setChat({ id, over: state.recordId }),
     edit: (field, input) => state.recordId !== null && dispatch({ type: "edit", id: state.recordId, field, value: input }),
     undo: (field) => state.recordId !== null && dispatch({ type: "undo", id: state.recordId, field }),
     discard: () => state.recordId !== null && dispatch({ type: "clear", id: state.recordId }),
-  }), [state, rows, stats, queueError, detail, recordError, notice, decided, applyDelta, save, decide, refresh, notify]);
+  }), [state, rows, stats, queueError, detail, recordError, notice, decided, chatId, whatsapp, reloadWhatsapp, isClerk, copilotOpen, applyDelta, save, send, decide, refresh, notify]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

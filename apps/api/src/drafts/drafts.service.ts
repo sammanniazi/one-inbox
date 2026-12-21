@@ -1,12 +1,13 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { Department, type IntakeResult, missingRequiredFields, RECORD_SCHEMAS, RecordStatus } from '@one-inbox/shared';
-import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { SessionUser } from '../auth/session.js';
 import type { Database } from '../db/database.js';
-import { approvedRecords, attachments, draftRecords, inboundMessages, plots, recordEvents, staffUsers } from '../db/schema/index.js';
+import { approvedRecords, attachments, chatMessages, draftRecords, inboundMessages, plots, recordEvents, staffUsers } from '../db/schema/index.js';
 import { InboxService } from '../inbox/inbox.service.js';
+import { ancestorsOf, SUPERSEDED } from '../inbox/thread.js';
 
 export const ListQuery = z.object({
   department: Department.optional(),
@@ -22,9 +23,17 @@ export const UpdateBody = z.strictObject({
 
 const OPEN: ('NEEDS_INFO' | 'PENDING_REVIEW')[] = ['NEEDS_INFO', 'PENDING_REVIEW'];
 
-/** Staff see their own department only; admins see all. Out-of-scope drafts look like 404s. */
+/**
+ * The clerk sees every record. A department sees its own once they are complete: until then the
+ * clerk is still gathering the details. Out-of-scope drafts look like 404s.
+ */
 function scope(user: SessionUser): SQL | undefined {
-  return user.department ? eq(draftRecords.department, user.department) : undefined;
+  if (!user.department) return undefined;
+  return and(
+    eq(draftRecords.department, user.department),
+    sql`${draftRecords.status} <> 'NEEDS_INFO'`,
+    sql`${draftRecords.rejectionReason} is distinct from ${SUPERSEDED}`,
+  );
 }
 
 @Injectable()
@@ -35,7 +44,6 @@ export class DraftsService {
   ) {}
 
   async list(user: SessionUser, query: z.infer<typeof ListQuery>) {
-    const department = user.department ?? query.department;
     const search = query.q
       ? or(ilike(draftRecords.summary, `%${query.q}%`), ilike(inboundMessages.rawText, `%${query.q}%`), ilike(inboundMessages.sender, `%${query.q}%`), ilike(plots.code, `%${query.q}%`))
       : undefined;
@@ -59,7 +67,7 @@ export class DraftsService {
       .from(draftRecords)
       .innerJoin(inboundMessages, eq(inboundMessages.id, draftRecords.messageId))
       .leftJoin(plots, eq(plots.id, draftRecords.plotId))
-      .where(and(department ? eq(draftRecords.department, department) : undefined, query.status === 'OPEN' ? inArray(draftRecords.status, ['PENDING_REVIEW', 'NEEDS_INFO']) : query.status ? eq(draftRecords.status, query.status) : undefined, search))
+      .where(and(scope(user), query.department ? eq(draftRecords.department, query.department) : undefined, query.status === 'OPEN' ? inArray(draftRecords.status, ['PENDING_REVIEW', 'NEEDS_INFO']) : query.status ? eq(draftRecords.status, query.status) : undefined, search))
       .orderBy(desc(draftRecords.createdAt))
       .limit(query.limit);
   }
@@ -82,19 +90,58 @@ export class DraftsService {
       .select({ id: draftRecords.id, department: draftRecords.department, status: draftRecords.status })
       .from(draftRecords)
       .where(and(eq(draftRecords.messageId, draft.messageId), sql`${draftRecords.id} <> ${id}`));
+    const earlier = await this.earlierTurns(draft.department, message.parentId);
+    // WhatsApp is the clerk's; a department reads the exchange on the record itself.
+    const chat = user.department ? null : await this.chatOf(draft.messageId);
     const [reviewer] = draft.reviewedBy
       ? await this.db.select({ name: staffUsers.name }).from(staffUsers).where(eq(staffUsers.id, draft.reviewedBy))
       : [];
     return {
       draft: { ...draft, missingFields: missingRequiredFields(draft.department, draft.fields), reviewer: reviewer?.name ?? null },
       message,
+      earlier,
       attachments: files,
       events,
       siblings,
+      chat,
     };
   }
 
-  /** Staff corrections. Every changed field is written to the append-only audit trail. */
+  /** What was said before the message a record is made from, oldest first, with what we asked in between. */
+  private async earlierTurns(department: Department, parentId: number | null) {
+    const chain = await ancestorsOf(this.db, parentId);
+    if (chain.length === 0) return [];
+    const ids = chain.map((message) => message.id);
+    const files = await this.db
+      .select({ id: attachments.id, messageId: attachments.messageId, fileName: attachments.fileName, mimeType: attachments.mimeType })
+      .from(attachments)
+      .where(inArray(attachments.messageId, ids));
+    const questions = await this.db
+      .select({ messageId: draftRecords.messageId, text: draftRecords.followUpQuestion })
+      .from(draftRecords)
+      .where(and(inArray(draftRecords.messageId, ids), eq(draftRecords.department, department), isNotNull(draftRecords.followUpQuestion)));
+    return chain.map(({ id, rawText, extractedText }) => ({
+      id, rawText, extractedText,
+      attachments: files.filter((file) => file.messageId === id),
+      question: questions.find((question) => question.messageId === id)?.text ?? null,
+    }));
+  }
+
+  /** The WhatsApp chat a message came from, and what became of the question about it. */
+  private async chatOf(messageId: number) {
+    const [source] = await this.db.select({ id: chatMessages.chatId }).from(chatMessages).where(eq(chatMessages.inboundMessageId, messageId)).limit(1);
+    if (!source) return null;
+    const [question] = await this.db
+      .select({ id: chatMessages.id, status: chatMessages.status, holdReason: chatMessages.holdReason, sentAt: chatMessages.sentAt })
+      .from(chatMessages)
+      .where(eq(chatMessages.asksMessageId, messageId));
+    return { id: source.id, question: question ?? null };
+  }
+
+  /**
+   * Corrections. Every changed field is written to the append-only audit trail. What is complete goes
+   * to its department; what is not goes to the clerk, who asks for the rest.
+   */
   async update(user: SessionUser, id: number, body: z.infer<typeof UpdateBody>) {
     return this.db.transaction(async (tx) => {
       const [draft] = await tx.select().from(draftRecords).where(and(eq(draftRecords.id, id), scope(user))).for('update');
@@ -114,26 +161,35 @@ export class DraftsService {
       }
       const fields = parsed.data as Record<string, unknown>;
       const missing = missingRequiredFields(department, fields);
-      const status = missing.length === 0 ? 'PENDING_REVIEW' : draft.followUpQuestion ? 'NEEDS_INFO' : 'PENDING_REVIEW';
+      const moved = department !== draft.department;
+      if (user.department && !moved && missing.length > 0) {
+        throw new BadRequestException({ message: `Fill in before saving: ${missing.join(', ')}`, missing });
+      }
+      const status = missing.length === 0 ? 'PENDING_REVIEW' : 'NEEDS_INFO';
+      // Another department needs other details, so the old question no longer fits.
+      const followUpQuestion = missing.length > 0 && (moved || !draft.followUpQuestion)
+        ? `Please send us: ${missing.map((key) => key.replace(/_pkr$/, '').replaceAll('_', ' ')).join(', ')}.`
+        : draft.followUpQuestion;
 
       const changes: { field: string; before: unknown; after: unknown }[] = [];
-      if (department !== draft.department) changes.push({ field: 'department', before: draft.department, after: department });
+      if (moved) changes.push({ field: 'department', before: draft.department, after: department });
       for (const key of new Set([...Object.keys(draft.fields), ...Object.keys(fields)])) {
         const before = draft.fields[key] ?? null;
         const after = fields[key] ?? null;
         if (JSON.stringify(before) !== JSON.stringify(after)) changes.push({ field: `fields.${key}`, before, after });
       }
       if (status !== draft.status) changes.push({ field: 'status', before: draft.status, after: status });
-      if (changes.length === 0) return { id, changed: 0 };
+      if (changes.length === 0) return { id, changed: 0, status };
 
-      await tx.update(draftRecords).set({ department, fields, status }).where(eq(draftRecords.id, id));
+      await tx.update(draftRecords).set({ department, fields, status, followUpQuestion }).where(eq(draftRecords.id, id));
       await tx.insert(recordEvents).values(changes.map((change) => ({ draftId: id, userId: user.id, ...change })));
-      return { id, changed: changes.length };
+      return { id, changed: changes.length, status };
     });
   }
 
-  /** The only path to a final record. Requires every required field. */
+  /** The only path to a final record: the record's own department, with every required field filled in. */
   async approve(user: SessionUser, id: number) {
+    if (!user.department) throw new ForbiddenException('Only the department can approve a record');
     return this.db.transaction(async (tx) => {
       const [draft] = await tx.select().from(draftRecords).where(and(eq(draftRecords.id, id), scope(user))).for('update');
       if (!draft) throw new NotFoundException('Draft not found');
@@ -152,11 +208,13 @@ export class DraftsService {
     });
   }
 
+  /** A department rejects a record it was sent. The clerk can only close one that never got complete. */
   async reject(user: SessionUser, id: number, reason: string) {
     return this.db.transaction(async (tx) => {
       const [draft] = await tx.select().from(draftRecords).where(and(eq(draftRecords.id, id), scope(user))).for('update');
       if (!draft) throw new NotFoundException('Draft not found');
       if (!OPEN.includes(draft.status as (typeof OPEN)[number])) throw new ConflictException(`Draft is already ${draft.status}`);
+      if (!user.department && draft.status !== 'NEEDS_INFO') throw new ForbiddenException('This record is with its department, which approves or rejects it');
       await tx
         .update(draftRecords)
         .set({ status: 'REJECTED', reviewedBy: user.id, reviewedAt: new Date(), rejectionReason: reason })
@@ -174,7 +232,7 @@ export class DraftsService {
     const { draft, message } = await this.get(user, id);
     if (draft.status !== 'NEEDS_INFO') throw new ConflictException('Only drafts waiting for information take an answer');
     // Rejecting first locks the draft and re-checks its status, so a double submit cannot start two redrafts.
-    await this.reject(user, id, "Superseded by the sender's answer");
+    await this.reject(user, id, SUPERSEDED);
     const created = await this.inbox.create({
       channel: message.channel,
       sender: message.sender,
@@ -194,7 +252,7 @@ export class DraftsService {
       .from(draftRecords)
       .where(eq(draftRecords.messageId, messageId))
       .orderBy(draftRecords.id);
-    const visible = user.department ? all.filter((draft) => draft.department === user.department) : all;
+    const visible = user.department ? all.filter((draft) => draft.department === user.department && draft.status !== 'NEEDS_INFO') : all;
     const outcome = message.status === 'DRAFTED' || message.status === 'NO_ACTION' ? message.status : 'FAILED';
     return {
       messageId, outcome, flags: message.flags, extractedText: message.extractedText, drafts: visible,
@@ -236,10 +294,15 @@ export class DraftsService {
   /** Whether the user may see a message (and its attachments). */
   async canSeeMessage(user: SessionUser, messageId: number): Promise<boolean> {
     if (!user.department) return true;
+    // Also the messages its record answers: the photo may have come first and the name later.
     const [row] = await this.db
       .select({ id: draftRecords.id })
       .from(draftRecords)
-      .where(and(eq(draftRecords.messageId, messageId), eq(draftRecords.department, user.department)))
+      .where(and(scope(user), sql`${draftRecords.messageId} in (
+        with recursive thread(id) as (
+          select ${messageId}::bigint
+          union select m.id from inbound_messages m join thread on m.parent_id = thread.id
+        ) select id from thread)`))
       .limit(1);
     return Boolean(row);
   }

@@ -5,8 +5,8 @@ import { Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { DraftRow } from "@/lib/api";
 import { isOpen } from "@/lib/format";
-import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
+import { ChatList } from "../chat/chat-list";
 import { QueueRow } from "./queue-row";
 import { Unfiled } from "./unfiled";
 
@@ -17,25 +17,34 @@ const VIEWS: { status: ViewStatus; label: string }[] = [
 ];
 
 export function QueuePane() {
-  const { user } = useSession();
-  const { state, rows, stats, queueError, setView } = useWorkspace();
+  const { state, rows, stats, queueError, setView, whatsapp, isClerk } = useWorkspace();
+  const [showChats, setShowChats] = useState(false);
+  const hasChats = whatsapp !== null && whatsapp.state !== "DISABLED";
   const { view } = state;
   // Remembers the view it was opened over: when the copilot changes the view, the queue comes back by itself.
   const [unfiledOver, setUnfiledOver] = useState<QueueView | null>(null);
   const unfiled = unfiledOver === view;
-  const isAdmin = !user?.department;
   const openIn = (department: Department | null) =>
     stats.filter((stat) => isOpen(stat.status) && (!department || stat.department === department)).reduce((sum, stat) => sum + stat.count, 0);
 
+  const tabs = hasChats && (
+    <div className="mx-3 mt-4 flex gap-0.5 rounded-lg bg-line/70 p-0.5 text-[13px]" role="group" aria-label="Queue or chats">
+      <ViewButton active={!showChats} onClick={() => setShowChats(false)}>Records</ViewButton>
+      <ViewButton active={showChats} onClick={() => setShowChats(true)}>WhatsApp chats</ViewButton>
+    </div>
+  );
+  if (hasChats && showChats) return <nav aria-label="WhatsApp chats" className="flex h-full min-h-0 flex-col">{tabs}<ChatList /></nav>;
+
   return (
     <nav aria-label="Queue" className="flex h-full min-h-0 flex-col">
-      <div className="space-y-2 px-3 pt-4 pb-2">
+      {tabs}
+      <div className={`space-y-2 px-3 pb-2 ${hasChats ? "pt-2" : "pt-4"}`}>
         <label className="relative block">
           <span className="sr-only">Search records</span>
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-ink-3" aria-hidden />
           <input type="search" value={view.q} maxLength={100} onChange={(e) => setView({ q: e.target.value })} placeholder="Plot, sender or words" className="field border-line pl-9" />
         </label>
-        {isAdmin && (
+        {isClerk && (
           <label className="block">
             <span className="sr-only">Department</span>
             <select value={view.department ?? ""} onChange={(e) => setView({ department: (e.target.value || null) as Department | null })} className="field cursor-pointer border-line">
@@ -50,12 +59,12 @@ export function QueuePane() {
           {VIEWS.map(({ status, label }) => (
             <ViewButton key={status} active={!unfiled && view.status === status} onClick={() => setView({ status })}>{label}</ViewButton>
           ))}
-          {isAdmin && <ViewButton active={unfiled} onClick={() => setUnfiledOver(view)}>No record</ViewButton>}
+          {isClerk && <ViewButton active={unfiled} onClick={() => setUnfiledOver(view)}>No record</ViewButton>}
         </div>
       </div>
 
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-        {unfiled ? <Unfiled /> : <Rows rows={rows} error={queueError} showDepartment={isAdmin && !view.department} />}
+        {unfiled ? <Unfiled /> : <Rows rows={rows} error={queueError} showDepartment={isClerk && !view.department} />}
       </div>
     </nav>
   );
@@ -70,7 +79,7 @@ function ViewButton({ active, onClick, children }: { active: boolean; onClick: (
 }
 
 function Rows({ rows, error, showDepartment }: { rows: DraftRow[] | null; error: string | null; showDepartment: boolean }) {
-  const { state, open } = useWorkspace();
+  const { state, open, isClerk } = useWorkspace();
   if (error && !rows) return <p className="px-3 py-6 text-sm text-alert">{error}</p>;
   if (!rows) return <RowsLoading />;
   if (rows.length === 0) return <EmptyRows view={state.view} />;
@@ -78,8 +87,8 @@ function Rows({ rows, error, showDepartment }: { rows: DraftRow[] | null; error:
   const groups =
     state.view.status === "OPEN"
       ? [
-          { title: "Ready to review", items: rows.filter((row) => row.status === "PENDING_REVIEW") },
-          { title: "Waiting for an answer", items: rows.filter((row) => row.status === "NEEDS_INFO") },
+          { title: "Details missing", items: rows.filter((row) => row.status === "NEEDS_INFO") },
+          { title: isClerk ? "Sent to the department" : "Ready to review", items: rows.filter((row) => row.status === "PENDING_REVIEW") },
         ].filter(({ items }) => items.length > 0)
       : [{ title: null, items: rows }];
 
@@ -98,9 +107,10 @@ function Rows({ rows, error, showDepartment }: { rows: DraftRow[] | null; error:
 }
 
 function EmptyRows({ view }: { view: QueueView }) {
+  const { isClerk } = useWorkspace();
   if (view.q) return <p className="px-3 py-6 text-sm text-ink-2">Nothing matches “{view.q}”.</p>;
   if (view.status !== "OPEN") return <p className="px-3 py-6 text-sm text-ink-2">No {view.status.toLowerCase()} records yet.</p>;
-  return <p className="px-3 py-6 text-sm text-ink-2">Nothing is waiting. Paste a message into the copilot to file one.</p>;
+  return <p className="px-3 py-6 text-sm text-ink-2">Nothing is waiting.{isClerk && " To add a message yourself, open the copilot and paste it."}</p>;
 }
 
 function RowsLoading() {

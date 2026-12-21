@@ -53,13 +53,17 @@ async function main() {
       for (let c = queue.shift(); c; c = queue.shift()) {
         const receivedAt = new Date(c.receivedAt ?? `${TODAY}T09:00:00+05:00`);
         const extractedText = await mediaText(c);
+        // The tools read the sender's earlier message from the database, as they do in production.
+        const [parent] = c.thread
+          ? await memory.db.insert(inboundMessages).values({ channel: c.channel, sender: c.sender, rawText: c.thread.originalText, receivedAt }).returning({ id: inboundMessages.id })
+          : [];
         const [row] = await memory.db
           .insert(inboundMessages)
-          .values({ channel: c.channel, sender: c.sender, senderName: c.senderName ?? null, rawText: c.text, extractedText, receivedAt })
+          .values({ channel: c.channel, sender: c.sender, senderName: c.senderName ?? null, rawText: c.text, extractedText, receivedAt, parentId: parent?.id ?? null })
           .returning({ id: inboundMessages.id });
         const run = await runAgent({ db: memory.db, llm, today: TODAY }, {
           id: row.id, channel: c.channel, sender: c.sender, senderName: c.senderName ?? null,
-          text: c.text, extractedText, receivedAt,
+          text: c.text, extractedText, receivedAt, thread: c.thread ?? null,
         });
         const drafts = await memory.db.select().from(draftRecords).where(eq(draftRecords.messageId, row.id));
         const score = scoreCase(c, drafts.map((d) => ({

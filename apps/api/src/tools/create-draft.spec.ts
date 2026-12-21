@@ -11,7 +11,7 @@ describe('create_draft', () => {
     const blank = Object.fromEntries(Object.keys(RECORD_SCHEMAS[department].shape).map((key) => [key, null]));
     return t.run(createDraft, {
       record: { department, fields: { ...blank, ...fields } },
-      summary: 'Test draft', confidence: 0.9, flags: [], ...rest,
+      summary: 'Test draft', confidence: 0.9, question_reason: null, flags: [], ...rest,
     }, { messageId });
   };
   const count = async (table: string) =>
@@ -35,8 +35,8 @@ describe('create_draft', () => {
     ids.b117 = await t.idOf('plots', 'code', 'B-117');
     ids.zubair = await t.idOf('owners', 'name', 'Zubair Ahmed');
     ids.rehmat = await t.idOf('dealers', 'agency_name', 'Rehmat Estate');
-    await t.client.query(`insert into inbound_messages (channel, raw_text) values ('TEXT', 'hi')`);
-    messageId = await t.idOf('inbound_messages', 'raw_text', 'hi');
+    await t.client.query(`insert into inbound_messages (channel, raw_text) values ('TEXT', 'Plot A-118 5 marla, 44 lac')`);
+    messageId = await t.idOf('inbound_messages', 'raw_text', 'Plot A-118 5 marla, 44 lac');
   }, 60_000);
   afterAll(() => t.close());
 
@@ -73,7 +73,7 @@ describe('create_draft', () => {
 
   it('brief 5: a lead without a contact needs info, and keeps the question', async () => {
     const result = await draft('MARKETING_LEADS', { block: 'D', size_marla: 10 },
-      { follow_up_question: 'Client ka naam aur number kya hai?' });
+      { follow_up_question: 'Client ka naam aur number kya hai?', question_reason: 'missing_details' });
     expect(result).toMatchObject({
       result: 'created', status: 'NEEDS_INFO', missing_fields: ['lead_name', 'phone'],
     });
@@ -83,13 +83,80 @@ describe('create_draft', () => {
   });
 
   it('needs info whenever a question is asked, even with every field present', async () => {
-    expect(await draft('CUSTOMER_SERVICE', { complaint: 'Water' }, { follow_up_question: 'Which street?' }))
+    expect(await draft('CUSTOMER_SERVICE', { complaint: 'Water' }, { follow_up_question: 'Which street?', question_reason: 'ambiguous' }))
       .toMatchObject({ status: 'NEEDS_INFO', missing_fields: [] });
+  });
+
+  describe('records only what the sender said', () => {
+    const said = async (text: string, fields: object, rest: object = {}) => {
+      const { rows: [m] } = await t.client.query<{ id: number }>("insert into inbound_messages (channel, sender, raw_text) values ('TEXT', '0301-0000389', $1) returning id", [text]);
+      const blank = Object.fromEntries(Object.keys(RECORD_SCHEMAS.SALES.shape).map((key) => [key, null]));
+      return t.run(createDraft, {
+        record: { department: 'SALES', fields: { ...blank, plot: 'A-118', ...fields } }, plot_id: ids.a118,
+        summary: 'Test', confidence: 0.9, flags: [], follow_up_question: 'Client ka naam aur number?', question_reason: 'missing_details', ...rest,
+      }, { messageId: m.id });
+    };
+
+    it('leaves out a size that only our plot list knows', async () => {
+      const unsaid = await said('Plot A-118 book karna hai, 44 lac mein', { size_marla: 5, price_pkr: 4_400_000 });
+      expect((await stored(unsaid.draft_id)).fields).toMatchObject({ size_marla: null, price_pkr: 4_400_000 });
+      const stated = await said('A-118 ۵ مرلہ، ۴۴ لاکھ', { size_marla: 5, price_pkr: 4_400_000 });
+      expect((await stored(stated.draft_id)).fields).toMatchObject({ size_marla: 5 });
+    });
+
+    it("does not take the sender's own number for the client's", async () => {
+      const guess = await said('Plot A-118, 44 lac. Client mera cousin hai', { client_phone: '0301-0000389', price_pkr: 4_400_000 });
+      expect(guess).toMatchObject({ result: 'rejected', problems: [expect.stringContaining("sender's own number")] });
+      const given = await said('Plot A-118, 44 lac. Mera number +92 301 0000389', { client_phone: '0301-0000389', price_pkr: 4_400_000 });
+      expect(given.result).toBe('created');
+    });
+
+    it('does not take the price from the plot list', async () => {
+      expect(await said('Plot A-118 book karna hai, number 0333-5551234', { client_phone: '0333-5551234', price_pkr: 4_400_000 }))
+        .toMatchObject({ result: 'rejected', problems: [expect.stringContaining('did not state a price')] });
+    });
+
+    it('asks for every missing required detail at once', async () => {
+      expect(await said('Plot A-118, 44 lac', { price_pkr: 4_400_000 }, { follow_up_question: 'Client ka naam kya hai?' }))
+        .toMatchObject({ result: 'rejected', problems: [expect.stringContaining('does not ask for client_phone')] });
+    });
+
+    it('does not add optional details to the question', async () => {
+      expect(await said('Plot A-118, 44 lac', { price_pkr: 4_400_000 }, { follow_up_question: 'Client ka naam aur number? Token ya installment plan bhi bata dein.' }))
+        .toMatchObject({ result: 'rejected', problems: [expect.stringContaining('optional')] });
+    });
+  });
+
+  it('leaves out bank details copied from an earlier payment', async () => {
+    const dispute = async (text: string) => {
+      const { rows: [m] } = await t.client.query<{ id: number }>("insert into inbound_messages (channel, raw_text) values ('TEXT', $1) returning id", [text]);
+      const blank = Object.fromEntries(Object.keys(RECORD_SCHEMAS.FINANCE.shape).map((key) => [key, null]));
+      const { draft_id } = await t.run(createDraft, {
+        record: { department: 'FINANCE', fields: { ...blank, plot: 'B-117', request_type: 'LATE_FEE_DISPUTE', bank: 'HBL', payment_method: 'bank_transfer', reference_no: 'HBL-B-117-09' } },
+        plot_id: ids.b117, summary: 'Test', confidence: 0.9, flags: [], follow_up_question: null, question_reason: null,
+      }, { messageId: m.id });
+      return (await stored(draft_id)).fields;
+    };
+    expect(await dispute('B-117 par late fee ghalat hai')).toMatchObject({ bank: null, payment_method: null, reference_no: null });
+    expect(await dispute('B-117 late fee ghalat hai, HBL se bheja tha')).toMatchObject({ bank: 'HBL', payment_method: 'bank_transfer', reference_no: null });
+    expect(await dispute('B-117 late fee, ref hbl b117 09')).toMatchObject({ bank: 'HBL', reference_no: 'HBL-B-117-09' });
+  });
+
+  it('does not hold a complete record back for optional details', async () => {
+    const before = await count('draft_records');
+    for (const question_reason of [null, 'missing_details', 'not_available']) {
+      const result = await draft('SALES', { ...booking, token_pkr: null }, { plot_id: ids.a118, follow_up_question: 'Token ya installment plan?', question_reason });
+      expect(result).toMatchObject({ result: 'rejected', problems: expect.arrayContaining([expect.stringContaining('set follow_up_question and question_reason to null')]) });
+    }
+    const possession = { plot: 'B-117', owner_name: 'Zubair Ahmed', request_type: 'POSSESSION' };
+    expect(await draft('FILE_TRANSFER_POSSESSION', possession, { plot_id: ids.b117, owner_id: ids.zubair, follow_up_question: 'B-117 is sold?', question_reason: 'not_available' }))
+      .toMatchObject({ result: 'rejected', problems: [expect.stringContaining('normal for FILE_TRANSFER_POSSESSION')] });
+    expect(await count('draft_records')).toBe(before);
   });
 
   it('accepts an unknown plot only with a question', async () => {
     const fields = { plot: 'A-999', request_type: 'OTHER' };
-    expect(await draft('FINANCE', fields, { follow_up_question: 'Plot number confirm kar dein?' }))
+    expect(await draft('FINANCE', fields, { follow_up_question: 'Plot number confirm kar dein?', question_reason: 'not_found' }))
       .toMatchObject({ result: 'created', status: 'NEEDS_INFO' });
   });
 
@@ -128,7 +195,7 @@ describe('create_draft', () => {
       ['no owner name', { owner_name: null }, []],
     ])('an owner id linked to %s', async (_name, change, flags) => {
       const result = await draft('RECOVERY', { ...promise, ...change },
-        { plot_id: ids.b117, owner_id: ids.zubair, follow_up_question: 'Confirm?' });
+        { plot_id: ids.b117, owner_id: ids.zubair, follow_up_question: 'Confirm?', question_reason: 'contradiction' });
       expect(result.flags).toEqual(flags);
     });
 
@@ -166,6 +233,15 @@ describe('create_draft', () => {
       const other = await draft('FINANCE', { ...payment, amount_pkr: 250_000 }, { plot_id: c123 });
       expect(other.flags).not.toContain('possible_duplicate');
     });
+  });
+
+  it('saves the same record once when the model repeats the call', async () => {
+    const lead = { lead_name: 'Repeat Caller', phone: '0321-9998887' };
+    const first = await draft('MARKETING_LEADS', lead);
+    const before = await count('draft_records');
+    expect((await draft('MARKETING_LEADS', lead)).draft_id).toBe(first.draft_id);
+    expect(await count('draft_records')).toBe(before);
+    expect((await draft('MARKETING_LEADS', { ...lead, block: 'B' })).draft_id).not.toBe(first.draft_id);
   });
 
   it('refuses any attempt to set the status or the message', async () => {

@@ -33,7 +33,8 @@ export function FieldRow({ meta, saved, value, edit, pending, missing, readOnly,
   const lac = isMoney(meta.key) && typeof value === "number" && <InLac value={value} />;
 
   return (
-    <div className="grid gap-x-4 py-1 sm:grid-cols-[9.5rem_1fr]">
+    // Narrower labels while the copilot is open, so a full amount always fits.
+    <div className="grid gap-x-4 py-1 sm:grid-cols-[7.5rem_1fr] sm:@md:grid-cols-[9.5rem_1fr]">
       {readOnly ? <p className="pt-1.5 text-sm text-ink-2">{fieldLabel(meta.key)}</p> : <label htmlFor={id} className="pt-1.5 text-sm text-ink-2">{fieldLabel(meta.key)}</label>}
       <div className="min-w-0">
         {readOnly ? (
@@ -63,7 +64,7 @@ export function FieldRow({ meta, saved, value, edit, pending, missing, readOnly,
 
 function InLac({ value }: { value: number }) {
   const text = inLac(value);
-  return text && <span className="shrink-0 px-2.5 text-xs text-ink-3">{text}</span>;
+  return text && <span className="shrink-0 px-2.5 text-xs text-ink-3 sm:hidden sm:@md:inline">{text}</span>;
 }
 
 interface ControlProps {
@@ -76,7 +77,7 @@ interface ControlProps {
 
 function Control({ id, meta, value, missing, onEdit }: ControlProps) {
   const [focused, setFocused] = useState(false);
-  const placeholder = missing ? "Needed to approve" : "Not stated";
+  const placeholder = missing ? "Needed" : "Not stated";
   const className = `min-w-0 flex-1 bg-transparent px-2.5 py-1.5 text-sm outline-none ${missing ? "placeholder:text-ask" : "placeholder:text-ink-3"} ${hasUrdu(value) ? "urdu" : ""}`;
   const shared = { id, "aria-required": meta.required, value };
 

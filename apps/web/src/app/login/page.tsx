@@ -8,7 +8,7 @@ import { api, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
 const ACCOUNTS = [
-  { email: "admin@oneinbox.test", label: "All departments (admin)" },
+  { email: "admin@oneinbox.test", label: "Clerk (WhatsApp, all departments)" },
   ...Department.options.map((department) => ({ email: `${department.toLowerCase().replaceAll("_", ".")}@oneinbox.test`, label: DEPARTMENT_NAMES[department] })),
 ];
 
@@ -41,7 +41,7 @@ export default function LoginPage() {
         <BrandLogo className="relative h-10 self-start lg:h-14" />
         <div className="relative mt-8 lg:my-auto lg:pb-52">
           <h1 className="max-w-lg text-2xl leading-tight font-semibold text-balance lg:text-[2.75rem] lg:leading-[1.15]">Every message, on the right desk</h1>
-          <p className="mt-3 max-w-md text-sm text-white/85 lg:mt-5 lg:text-base">WhatsApp, voice notes, deposit slips, bank SMS and email become records for your department. You check them, and you approve them.</p>
+          <p className="mt-3 max-w-md text-sm text-white/85 lg:mt-5 lg:text-base">WhatsApp, voice notes, deposit slips, bank SMS and email become records. The clerk completes them, and each department approves its own.</p>
         </div>
       </section>
       <section className="mx-auto flex w-full max-w-sm flex-col justify-center px-5 py-10">
