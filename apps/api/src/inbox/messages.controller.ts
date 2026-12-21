@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import {
   BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, NotFoundException,
   Param, Post, Req, Res, UnauthorizedException, UploadedFile, UseGuards, UseInterceptors,
@@ -40,7 +38,6 @@ const WebhookBody = z.object({
 type Upload = { buffer: Buffer; originalname: string; mimetype: string; size: number };
 
 const EMAIL_TYPES = ['message/rfc822', 'application/octet-stream', 'text/plain'];
-const SAMPLES_FILE = resolve(import.meta.dirname, '..', '..', '..', '..', 'evals', 'cases.json');
 
 @Controller()
 export class MessagesController {
@@ -141,22 +138,9 @@ export class MessagesController {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; media-src 'self'; img-src 'self'; sandbox");
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    // Asked for again each time (a 304 when unchanged), so a copy is no use after signing out.
+    res.setHeader('Cache-Control', 'private, no-cache');
     res.send(await this.storage.read(file.storageKey));
-  }
-
-  /** Sample messages for the demo picker: the eval cases without their expected answers. */
-  @Get('samples')
-  @UseGuards(AuthGuard)
-  async samples() {
-    const cases: { id: string; tags: string[]; channel: string; sender: string | null; senderName?: string; text: string | null; extractedText?: string; file?: string }[] =
-      JSON.parse(await readFile(SAMPLES_FILE, 'utf8'));
-    // Cases built on a real voice note or photo need the file, so the text-only picker skips them.
-    return cases.filter((c) => !c.file).map(({ id, tags, channel, sender, senderName, text, extractedText }) => ({
-      id, tags, channel, sender, senderName: senderName ?? null,
-      // Attachment text is pasted in as if typed, since the demo has no real file.
-      text: [text, extractedText].filter(Boolean).join('\n\n'),
-    }));
   }
 
   /**

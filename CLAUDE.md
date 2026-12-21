@@ -21,7 +21,7 @@ npm run eval           # accuracy eval over evals/cases (to build)
 docker compose up --build   # full stack
 ```
 
-## Departments (source of truth: `packages/shared/src/index.ts`)
+## Departments (source of truth: `packages/shared/src/enums.ts`)
 SALES · FINANCE · RECOVERY · CUSTOMER_SERVICE · MARKETING_LEADS · FILE_TRANSFER_POSSESSION
 One message may produce **several** records (e.g. brief msg #2 = Finance late-fee dispute + Customer Service street-light complaint).
 

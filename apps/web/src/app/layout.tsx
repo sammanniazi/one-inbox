@@ -1,23 +1,24 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Inter, Noto_Nastaliq_Urdu } from "next/font/google";
+import { Hanken_Grotesk, Noto_Nastaliq_Urdu } from "next/font/google";
 import { SessionProvider } from "@/lib/session";
+import "@copilotkit/react-core/v2/styles.css";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const hanken = Hanken_Grotesk({ variable: "--font-hanken", subsets: ["latin"] });
 const nastaliq = Noto_Nastaliq_Urdu({ variable: "--font-nastaliq", subsets: ["arabic"], weight: ["400", "700"] });
 
 export const metadata: Metadata = {
-  title: "One Inbox — Etihad Town",
-  description: "Every WhatsApp message, voice note, receipt, SMS and email, routed to the right department as a reviewed record.",
+  title: "One Inbox, Etihad Town",
+  description: "Every WhatsApp message, voice note, slip, SMS and email, turned into a record for the right department.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${nastaliq.variable} h-full antialiased`}>
+    <html lang="en" className={`${hanken.variable} ${nastaliq.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
         {/* The session provider reads the URL, which is request-time data under Cache Components. */}
-        <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-gray-500">Loading…</div>}>
+        <Suspense fallback={null}>
           <SessionProvider>{children}</SessionProvider>
         </Suspense>
       </body>

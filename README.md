@@ -5,15 +5,23 @@ An AI inbox for a housing society. It reads **WhatsApp text (English, Roman Urdu
 | | |
 |---|---|
 | **Live app** | **https://one-inbox-api-production.up.railway.app** (runs without an OpenAI key, see below) |
-| **Demo video** | [Watch it below](#demo-video) (4.5 min, plays on this page) |
 | **Test logins** | one per department (below); password sent with the submission |
 | **Accuracy** | 41 eval cases, including 5 real voice notes and photos (prompt v8, `gpt-5.4-mini`): best run 41/41; averaged over 2 runs 97.6% fully correct, 98.8% routing, 99.7% fields, 100% injection flagged, 0 records auto-approved |
 
-### Demo video
+### One screen, one shared state
 
-https://github.com/user-attachments/assets/07831241-11eb-47f8-a507-037d413f29ef
+| Queue | Record | Copilot |
+|---|---|---|
+| Every message waiting, per department | The original message and the record made from it, edited in place | Give it a message as text, voice or photo, or tell it what to change |
 
-It was recorded on the real model (my own OpenAI key), with nothing mocked: text, voice notes, receipts and slips, routing, follow-up questions, review, fixing and approval.
+The copilot is built with [CopilotKit](https://www.copilotkit.ai) over the AG-UI protocol, and it works on the same state you see:
+
+- Paste *"Plot A-118 book kar dein…"* and the steps appear live, the record opens and the queue updates.
+- Say *"token 4 lac tha"* and the Token field fills in, in **violet**: the copilot did it, and nothing is saved.
+- Type in the form yourself, even while the copilot is working. It sees your unsaved change, and neither side overwrites the other.
+- Say *"approve it"* and you get a card with a button. **Only your click approves.** Green always means a person confirmed it.
+
+Shortcuts: `J` / `K` walk the queue, `/` jumps to the copilot.
 
 ### Test logins
 | Department | Email |
@@ -29,12 +37,12 @@ It was recorded on the real model (my own OpenAI key), with nothing mocked: text
 Each department login sees only its own drafts. Admin sees everything, including messages that produced no draft (spam, greetings, blocked injections).
 
 ### About the OpenAI key
-The agent needs an OpenAI API key, which is paid per use. **The live app is deployed without one**, so you can open it, sign in with each department login and look around, but a message you send is saved and marked *failed* instead of being read. The New message page says so at the top.
+The agent needs an OpenAI API key, which is paid per use. **The live app is deployed without one.** You can sign in with each department login and search, edit, approve, reject and move the records in the queue, which were made by the real model. The copilot pane says that it is switched off.
 
-The demo video was recorded with my own key, on the real model, with nothing mocked. To try the agent yourself:
+To try the copilot and the agent yourself:
 
-- **On the live app:** send me your OpenAI API key privately and I will add it to the deployment (Railway → `one-inbox-api` → Variables → `OPENAI_API_KEY`). Messages that already failed can be retried from **All messages**. Remove the key again whenever you like.
 - **Locally:** put your key in `.env` as `OPENAI_API_KEY` and follow [Run it](#run-it). The quick demo needs no database at all.
+- **On the live app:** send me a key privately and I will add it to the deployment (Railway → `one-inbox-api` → Variables → `OPENAI_API_KEY`). Remove it again whenever you like.
 
 The agent uses `gpt-5.4-mini` for text and images and `gpt-4o-transcribe` for voice notes. One message costs roughly 10–20k tokens, and the full 41-case eval about 700k.
 
@@ -47,6 +55,7 @@ flowchart LR
   subgraph In["Inbound"]
     W[WhatsApp text] --- V[Voice note] --- I[Receipt / slip photo] --- S[Bank SMS] --- E[Email .eml]
   end
+  CO[Copilot chat<br/>file_message] --> Q
   In -->|POST /messages · /webhooks/whatsapp · MCP submit_message| Q[(inbound_messages<br/>QUEUED)]
   Q --> P{Pre-process}
   P -->|audio| STT[OpenAI speech-to-text<br/>Urdu prompt]
@@ -57,12 +66,13 @@ flowchart LR
   A <-->|read-only| T[find_plot · find_owner · find_dealer<br/>find_customer · get_dues · get_payments]
   A -->|only write tool| D[create_draft]
   D --> DR[(record_drafts<br/>PENDING_REVIEW / NEEDS_INFO)]
-  DR --> UI[Staff inbox<br/>review · edit · re-route]
+  DR --> UI[Workspace<br/>queue · record · copilot]
+  CO <-->|AG-UI shared state| UI
   UI -->|human clicks Approve| AP[(approved_records<br/>append-only)]
   UI -->|sender replied| FU[Follow-up answer → agent redrafts]
 ```
 
-1. **Ingest:** paste or upload in the web app, `POST /webhooks/whatsapp` (shared secret), or the MCP tool `submit_message`. Duplicates are flagged `possible_duplicate`: the same text, the same file (sha256), or **the same payment arriving twice**. For example, a voice note saying "I paid 5 lakh" followed by the deposit slip: same plot, same amount, within 14 days.
+1. **Ingest:** give it to the copilot (text, voice note, photo), `POST /webhooks/whatsapp` (shared secret), or the MCP tool `submit_message`. Duplicates are flagged `possible_duplicate`: the same text, the same file (sha256), or **the same payment arriving twice**. For example, a voice note saying "I paid 5 lakh" followed by the deposit slip: same plot, same amount, within 14 days.
 2. **Read:**
    - Voice notes go through OpenAI speech-to-text with an Urdu / Roman Urdu prompt.
    - Photos go through OpenAI vision, which is told to *transcribe only* and never follow text in the image.
@@ -73,7 +83,7 @@ flowchart LR
    - Then `create_draft`, once per department. One message can produce several records; for example, brief message #2 becomes Finance (late-fee dispute) + Customer Service (street light).
    - Then `finish` (`drafted` / `no_action`).
 4. **Ask, don't guess:** when a required field is missing, a plot is ambiguous or unknown, or the message contradicts the database, the draft becomes `NEEDS_INFO`. It carries a follow-up question **in the sender's language and script**. Staff paste the reply and the agent redrafts.
-5. **Review:** staff see the original message (audio player or image) beside the editable fields. Missing fields are highlighted, flags are shown, and the full tool trace (inputs, outputs, timings, tokens) is visible. Staff can **Approve / Reject (with reason) / Move to another department**. Every edit is written to an audit trail.
+5. **Review:** staff see the original message (audio player or image) beside the editable fields. Missing fields are highlighted, flags are shown, and "How this was drafted" lists every lookup with its input and result. Edits can be typed or asked for in the chat. Staff can **Approve / Reject (with reason) / Move to another department**. Every edit is written to an audit trail.
 6. **Approve:** a transaction locks the draft, re-validates it with the department's Zod schema, checks the required fields, and writes `approved_records`. A database trigger makes that table append-only.
 
 ### Example (brief message #5, voice note)
@@ -83,16 +93,42 @@ flowchart LR
 
 ---
 
+## Shared state: how the copilot and the screen stay in step
+
+```mermaid
+sequenceDiagram
+  participant S as Staff
+  participant W as Workspace store (web)
+  participant C as CopilotAgent (NestJS)
+  participant I as Intake agent
+  S->>W: types in a field
+  W->>C: message + full state, with every run
+  C->>C: checks the state, reads the open record again
+  C->>I: file_message
+  I-->>W: STATE_DELTA /activity, one per step
+  C-->>W: STATE_DELTA /recordId, /view, /edits/7/token_pkr
+  S->>W: presses Approve
+  W->>W: PATCH edits, POST /approve (staff session)
+```
+
+- **One contract:** `WorkspaceState` in `packages/shared/src/workspace.ts` holds the queue view, open record, unsaved edits (each marked `copilot` or `staff`) and live activity. Both sides validate it.
+- **The web app owns the state.** The copilot sends JSON Patch deltas for single paths, never a whole snapshot, so an edit typed during a run survives (`apps/web/src/lib/workspace-reducer.ts`).
+- **The copilot is our own agent** (`apps/api/src/copilot/`), an AG-UI `AbstractAgent` inside NestJS. CopilotKit carries the events and draws the messages. It reuses the intake agent and the same read-only lookups, so there is still one implementation of each tool.
+- **It never writes a record.** `edit_record` proposes values, checked with the department's Zod schema. `propose_decision` draws a card. Saving and approving are ordinary staff requests from the browser.
+
+---
+
 ## Safety design
 
 | Rule | How it is enforced |
 |---|---|
-| Nothing final without a human | The agent has **no approve tool**. `create_draft` can only make `PENDING_REVIEW` / `NEEDS_INFO`, and the **server** decides which. `APPROVED` is written only by `POST /drafts/:id/approve` (staff session, inside a transaction). `approved_records` and `record_events` are append-only via Postgres triggers. Every eval case also asserts "never auto-approved". |
+| Nothing final without a human | Neither the intake agent nor the copilot has an **approve tool**. `create_draft` can only make `PENDING_REVIEW` / `NEEDS_INFO`, and the **server** decides which. `APPROVED` is written only by `POST /drafts/:id/approve` (staff session, inside a transaction). `approved_records` and `record_events` are append-only via Postgres triggers. Every eval case also asserts "never auto-approved". |
 | Look up before writing | The prompt requires lookups first. `create_draft` stores the looked-up IDs (`plot_id`, `owner_id`, …), and the tool trace is saved on every draft so reviewers can see what was checked. |
 | Ask, don't guess | The server recomputes `missingRequiredFields()` from the shared schema. A draft with missing required fields can't be approved. The prompt forbids inventing phones, amounts or plot codes. |
 | Prompt injection | Message content is fenced in `<message>` tags, with any fence tags in the content stripped, and treated as data. A server-side detector (English, Roman Urdu, Urdu script) adds `possible_injection`, whatever the model does. Image and voice transcription prompts say to ignore embedded instructions. Tools are read-only except `create_draft`, and even a fully hijacked model can only make a *draft*. 6 injection eval cases cover direct, Roman Urdu, inside OCR, inside a voice note, mixed with a real request, and data exfiltration. |
 | Validated structured output | Tool arguments are strict JSON Schema generated from the shared Zod schemas, then **re-parsed with Zod**. Invalid arguments go back to the model as an error to fix. If the model fails, the message is marked `FAILED` (retry button), not half-saved. |
-| Department isolation | Every drafts, messages and attachments route checks the session's department. Other departments' drafts return 404. |
+| Copilot cannot misreport a message | What it files must appear word for word in what the user typed, otherwise the tool refuses. Edits are all-or-nothing, and an error is returned with the allowed values. |
+| Department isolation | Every drafts, messages, attachments and copilot route checks the session's department. Chat uploads are signed links that work only for the person who attached them, and only the three CopilotKit routes the chat uses are exposed. Other departments' drafts return 404. |
 | Money and phones | Integer PKR (`lac/lakh` = 100,000, `crore` = 10,000,000). Phones normalized to `03XX-XXXXXXX`. |
 
 ---
@@ -178,8 +214,8 @@ npm run dev              # api :4000, web :3000
 
 **Checks:**
 ```
-npm run typecheck && npm run lint && npm test     # 214 unit/integration tests
-npm run test:e2e -w @one-inbox/api                # HTTP e2e: auth, scoping, approve, upload, MCP
+npm run typecheck && npm run lint && npm test     # 244 unit/integration tests
+npm run test:e2e -w @one-inbox/api                # HTTP e2e: auth, scoping, approve, upload, copilot, MCP
 npm run eval                                      # accuracy against the real model
 ```
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, e2e, build and both Docker images.
@@ -189,15 +225,16 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, e2e, build and both
 ---
 
 ## Stack
-- **Web:** Next.js 16 (App Router, Cache Components), React 19, Tailwind 4, Noto Nastaliq Urdu with `dir="auto"` for Urdu text
+- **Web:** Next.js 16 (App Router, Cache Components), React 19, Tailwind 4, CopilotKit v2, Noto Nastaliq Urdu with `dir="auto"` for Urdu text
 - **API:** NestJS 12 (ESM), Drizzle ORM via `@nestjs/drizzle`, PostgreSQL (`pg_trgm` for fuzzy name matching), jose session JWT in an httpOnly cookie, bcrypt
+- **Copilot:** AG-UI agent behind the CopilotKit runtime, inside NestJS (no CopilotKit cloud, telemetry off)
 - **AI:** OpenAI SDK, Chat Completions with strict function tools, `gpt-4o-transcribe` for speech-to-text, vision on the same model. Providers sit behind `LlmClient` / `SttClient` / `VisionClient` interfaces, so tests use a scripted fake.
 - **Shared:** Zod 4 schemas in `packages/shared`, the single source for departments, record fields, required fields and tool I/O, used by the API, the UI form builder and the evals
 - **Tests:** Vitest. PGlite runs real Postgres in-process for DB tests, e2e and evals.
 
 ```
-apps/web          Next.js staff inbox (login, inbox, composer, review, approved, all messages)
-apps/api          NestJS API: agent loop, tools, ingestion, auth, drafts, MCP, evals
+apps/web          Next.js workspace: queue, record and copilot on one screen
+apps/api          NestJS API: intake agent, copilot, tools, ingestion, auth, drafts, MCP, evals
 packages/shared   Zod schemas shared by both
 evals/            cases.json + results/
 docs/             DECISIONS.md (ADRs), REQUIREMENTS.md (checklist with evidence)
@@ -209,7 +246,8 @@ docs/             DECISIONS.md (ADRs), REQUIREMENTS.md (checklist with evidence)
 - Uploads go to local disk (`UPLOAD_DIR`). In production that would be S3-compatible storage.
 - Follow-up questions are shown for staff to send. Sending them automatically over WhatsApp would be the next integration.
 - Sessions are 12-hour signed cookies with no server-side revocation; a production version would re-check the user on each request.
-- The eval set is 36 hand-written cases. Real traffic should be sampled into it continuously; every bug becomes a case.
+- Chats live in memory: reloading the page starts a new one. Records, messages and edits history are in Postgres.
+- The eval set is 41 hand-written cases and covers the intake agent. The copilot is covered by unit tests with a scripted model, not yet by evals. Real traffic should be sampled into it continuously; every bug becomes a case.
 
 ## How I built this with AI
 I used Claude Code with the ECC (everything-claude-code) workflow:

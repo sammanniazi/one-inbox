@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { MessageChannel } from '@one-inbox/shared';
 import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
-import { pakistanToday, runAgent, type AgentMessage } from '../agent/agent.js';
+import { pakistanToday, runAgent, type AgentMessage, type AgentProgress } from '../agent/agent.js';
 import { detectInjection } from '../agent/injection.js';
 import type { LlmClient, SttClient, VisionClient } from '../agent/llm.js';
 import { LLM, STT, VISION } from '../ai/ai.module.js';
@@ -22,8 +22,20 @@ export interface NewMessage {
   senderName: string | null;
   text: string | null;
   parentId?: number | null;
-  file?: { data: Buffer; fileName: string; mimeType: string } | null;
+  file?: InboundFile | null;
 }
+
+type InboundFile = { fileName: string; mimeType: string } & ({ data: Buffer } | { stored: StoredUpload });
+
+/** A file StorageService already holds, e.g. uploaded in the copilot chat before the message was sent. */
+export interface StoredUpload {
+  readonly key: string;
+  readonly sha256: string;
+  readonly sizeBytes: number;
+}
+
+/** What happens to a message while it is processed, for callers that show it live. */
+export type ProcessProgress = AgentProgress | { readonly phase: 'reading'; readonly kind: 'audio' | 'image'; readonly done: boolean };
 
 /** Stores inbound messages and runs the agent on them in the background, a few at a time. */
 @Injectable()
@@ -50,13 +62,30 @@ export class InboxService implements OnApplicationBootstrap {
     for (const { id } of pending) this.enqueue(id);
   }
 
+  /** Stores a message and queues it for the agent. */
   async create(input: NewMessage): Promise<{ id: number; flags: string[] }> {
+    const created = await this.store(input);
+    this.enqueue(created.id);
+    return created;
+  }
+
+  /** Stores a message and runs the agent on it at once, reporting progress. Resolves when it is done. */
+  async createAndProcess(input: NewMessage, onProgress: (progress: ProcessProgress) => void): Promise<number> {
+    const { id } = await this.store(input);
+    await this.process(id, onProgress);
+    return id;
+  }
+
+  private async store(input: NewMessage): Promise<{ id: number; flags: string[] }> {
     const flags: string[] = [];
     if (input.text && (await this.isDuplicateText(input.sender, input.text))) flags.push('possible_duplicate');
 
-    let stored: { key: string; sha256: string } | null = null;
+    let stored: StoredUpload | null = null;
     if (input.file) {
-      stored = await this.storage.save(input.file.data, input.file.fileName);
+      stored =
+        'stored' in input.file
+          ? input.file.stored
+          : { ...(await this.storage.save(input.file.data, input.file.fileName)), sizeBytes: input.file.data.length };
       const [seen] = await this.db.select({ id: attachments.id }).from(attachments).where(eq(attachments.sha256, stored.sha256)).limit(1);
       if (seen && !flags.includes('possible_duplicate')) flags.push('possible_duplicate');
     }
@@ -79,13 +108,12 @@ export class InboxService implements OnApplicationBootstrap {
           storageKey: stored.key,
           fileName: input.file.fileName,
           mimeType: input.file.mimeType,
-          sizeBytes: input.file.data.length,
+          sizeBytes: stored.sizeBytes,
           sha256: stored.sha256,
         });
       }
       return message.id;
     });
-    this.enqueue(id);
     return { id, flags };
   }
 
@@ -108,7 +136,7 @@ export class InboxService implements OnApplicationBootstrap {
   }
 
   /** Reads attachments (speech-to-text, vision), then runs the agent. Never throws for model errors. */
-  async process(id: number): Promise<void> {
+  async process(id: number, onProgress?: (progress: ProcessProgress) => void): Promise<void> {
     const [message] = await this.db.select().from(inboundMessages).where(eq(inboundMessages.id, id));
     if (!message || !['QUEUED', 'PROCESSING'].includes(message.status)) return;
     // A retry or a restart mid-run must not leave two copies of the same drafts for staff to approve.
@@ -131,11 +159,14 @@ export class InboxService implements OnApplicationBootstrap {
         const parts: string[] = [];
         for (const file of files) {
           const data = await this.storage.read(file.storageKey);
-          if (file.mimeType.startsWith('audio/')) {
+          const kind = file.mimeType.startsWith('audio/') ? 'audio' : 'image';
+          onProgress?.({ phase: 'reading', kind, done: false });
+          if (kind === 'audio') {
             parts.push(await this.stt.transcribe(data, file.fileName ?? 'voice.ogg', file.mimeType));
           } else if (file.mimeType.startsWith('image/')) {
             parts.push(await this.vision.readImage(`data:${file.mimeType};base64,${data.toString('base64')}`));
           }
+          onProgress?.({ phase: 'reading', kind, done: true });
         }
         extractedText = parts.join('\n\n').trim() || null;
         await this.db.update(inboundMessages).set({ extractedText }).where(eq(inboundMessages.id, id));
@@ -153,7 +184,7 @@ export class InboxService implements OnApplicationBootstrap {
         thread,
         flags: message.flags,
       };
-      const result = await runAgent({ db: this.db, llm: this.llm, today: pakistanToday() }, agentMessage);
+      const result = await runAgent({ db: this.db, llm: this.llm, today: pakistanToday(), onProgress }, agentMessage);
       const injection = detectInjection([message.senderName, message.rawText, extractedText].filter(Boolean).join('\n'));
       await this.db
         .update(inboundMessages)

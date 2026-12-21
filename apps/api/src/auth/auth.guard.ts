@@ -4,14 +4,19 @@ import { readCookie, SESSION_COOKIE, verifySession, type SessionUser } from './s
 
 type AuthedRequest = Request & { user?: SessionUser };
 
+/** The signed-in user behind a request's cookie or Bearer token, or null. */
+export async function sessionFrom(headers: { authorization?: string; cookie?: string }): Promise<SessionUser | null> {
+  const bearer = headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = bearer ?? readCookie(headers.cookie, SESSION_COOKIE);
+  return token ? verifySession(token) : null;
+}
+
 /** Requires a valid staff session (cookie from the web app, or a Bearer token). */
 @Injectable()
 export class AuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthedRequest>();
-    const bearer = request.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-    const token = bearer ?? readCookie(request.headers.cookie, SESSION_COOKIE);
-    const user = token ? await verifySession(token) : null;
+    const user = await sessionFrom(request.headers);
     if (!user) throw new UnauthorizedException('Please sign in');
     request.user = user;
     return true;

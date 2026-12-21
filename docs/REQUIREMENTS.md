@@ -19,10 +19,10 @@ Legend: **B** = stated in the brief · **I** = implied / reviewer expectation ·
 | IN-8 | Emails (paste raw text and/or upload .eml; subject + body + sender) | B | 5 | [x] | `email.spec.ts` (multipart, quoted-printable); `.eml` upload in `POST /messages`; evals email-water, email-transfer, email-lead-no-phone |
 | IN-9 | Message with text + attachment together | I | 5 | [x] | `POST /messages` takes text + file; `agent.spec.ts` "includes attachment text and follow-up threads" |
 | IN-10 | Sender identity captured (phone/email/name, channel, received time) | I | 1 | [x] | `inbound_messages` sender, sender_name, channel, received_at; shown in inbox + detail |
-| IN-11 | Original message + attachments kept and viewable next to the record | I | 8 | [x] | detail page: audio player / image + transcript beside fields; `GET /attachments/:id` scoped by department |
+| IN-11 | Original message + attachments kept and viewable next to the record | I | 8 | [x] | `record/source-message.tsx`: audio player / image + transcript above the fields; `GET /attachments/:id` scoped by department |
 | IN-12 | Upload limits + allowed MIME types validated | I | 7 | [x] | multer 15 MB + MIME allowlist (`AUDIO_TYPES`, `IMAGE_TYPES`); e2e "accepts a text message and queues it" (bad type → 400) |
 | IN-13 | Channel adapter endpoint shaped like a WhatsApp webhook (simulated) | X | 7 | [x] | `POST /webhooks/whatsapp` with `x-webhook-secret` (constant-time, rate-limited before the check) |
-| IN-14 | "Send sample message" button in UI for demo | X | 8 | [x] | New message page: sample picker over the 36 eval messages (`GET /samples`) |
+| IN-14 | "Send sample message" button in UI for demo | X | 8 | [x] | Copilot pane: four ready messages incl. a real voice note and slip (`copilot/starters.tsx`) |
 
 ## 2. Routing & records
 | ID | Req | Src | Phase | Done | Evidence |
@@ -106,19 +106,20 @@ Legend: **B** = stated in the brief · **I** = implied / reviewer expectation ·
 ## 8. Frontend (Next.js)
 | ID | Req | Src | Phase | Done | Evidence |
 |---|---|---|---|---|---|
-| FE-1 | Simple, user-friendly, clean design | B | 8 | [x] | checked in browser (inbox, detail, composer) |
+| FE-1 | Simple, user-friendly, clean design | B | 8 | [x] | one three-pane workspace, checked in browser at 1440 and 375 px |
 | FE-2 | Login page | B | 8 | [x] | `apps/web/src/app/login/page.tsx` (department picker) |
-| FE-3 | Inbox: list with department, status chips, summary, received time, channel icon; filters + search | I | 8 | [x] | `app/page.tsx`: department tabs with counts, status filter, search, channel, sender, time |
-| FE-4 | Compose/upload: paste text, upload voice note, upload image, paste email | B | 8 | [x] | `app/new/page.tsx`: text, voice, image, SMS, email/.eml |
-| FE-5 | Record detail: original (text / audio player + transcript / image) beside editable fields | I | 8 | [x] | `app/drafts/[id]/page.tsx` (checked in browser) |
-| FE-6 | Tool-call trace, flags, confidence, follow-up question + answer box | I | 8 | [x] | detail page: trace panel, flags, confidence, follow-up + reply box |
-| FE-7 | Approve / Reject / Re-route actions with confirmation + toast | B | 8 | [x] | Approve / Save / Reject (reason required) / Move; status banner after each action |
-| FE-8 | Approved records view per department | I | 8 | [x] | `app/approved/page.tsx` (scoped per department) |
+| FE-3 | Inbox: list with department, status chips, summary, received time, channel icon; filters + search | I | 8 | [x] | `queue/queue-pane.tsx`: grouped by ready / waiting for an answer, department counts, search, channel, sender, time |
+| FE-4 | Compose/upload: paste text, upload voice note, upload image, paste email | B | 8 | [x] | `copilot/composer.tsx`: paste any text (WhatsApp, SMS, email), record or attach a voice note, attach, paste or drop photos; `.eml` through `POST /messages` |
+| FE-5 | Record detail: original (text / audio player + transcript / image) beside editable fields | I | 8 | [x] | `record/record-pane.tsx` (checked in browser) |
+| FE-6 | Tool-call trace, flags, confidence, follow-up question + answer box | I | 8 | [x] | `record/evidence.tsx` (lookups, confidence, model), `question-card.tsx` (question + answer box) |
+| FE-7 | Approve / Reject / Re-route actions with confirmation + toast | B | 8 | [x] | `record/decision-bar.tsx` and the copilot's `DecisionCard`: Approve / Save / Reject (reason required) / Move; toast after each |
+| FE-8 | Approved records view per department | I | 8 | [x] | Queue filter "Approved" (scoped per department) |
 | FE-9 | Urdu text renders correctly (RTL, Urdu font) | I | 8 | [x] | Noto Nastaliq Urdu + `dir="auto"` (checked in browser) |
-| FE-10 | Loading, empty and error states | I | 8 | [x] | loading / empty / error states on every page |
-| FE-11 | Responsive (works on a phone) + basic accessibility (labels, contrast, keyboard) | I | 8 | [x] | checked at 375 px in browser (header fixed for phones); labels on every input, keyboard-usable native controls |
-| FE-12 | Live updates when processing finishes (polling/SSE) | X | 8 | [x] | inbox polls every 6 s; composer polls the message until processed |
-| FE-13 | Dashboard: counts per department/status, eval score | X | 8 | [x] | inbox stat cards + per-department counts; eval score in README |
+| FE-10 | Loading, empty and error states | I | 8 | [x] | loading / empty / error states in every pane, and a clear "copilot is off" state without a key |
+| FE-11 | Responsive (works on a phone) + basic accessibility (labels, contrast, keyboard) | I | 8 | [x] | checked at 375 px: Queue / Record / Copilot tabs; labels, focus rings, reduced motion, J / K / `/` shortcuts |
+| FE-12 | Live updates when processing finishes (polling/SSE) | X | 8 | [x] | agent steps stream live over SSE (AG-UI `STATE_DELTA`); queue refreshes every 10 s |
+| FE-13 | Dashboard: counts per department/status, eval score | X | 8 | [x] | `record/overview.tsx` table per department; eval score in README |
+| FE-14 | Copilot sidebar on shared state: chat changes the screen, the screen informs the chat | X | 12 | [x] | `copilot-agent.spec.ts` (16 tests), `workspace-reducer.spec.ts` (staff edits survive a run), e2e "copilot" |
 
 ## 9. Backend & data (NestJS + PostgreSQL)
 | ID | Req | Src | Phase | Done | Evidence |

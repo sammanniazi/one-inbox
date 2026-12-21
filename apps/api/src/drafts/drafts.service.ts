@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { Department, missingRequiredFields, RECORD_SCHEMAS, RecordStatus } from '@one-inbox/shared';
+import { Department, type IntakeResult, missingRequiredFields, RECORD_SCHEMAS, RecordStatus } from '@one-inbox/shared';
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { SessionUser } from '../auth/session.js';
@@ -183,6 +183,25 @@ export class DraftsService {
       parentId: message.id,
     });
     return { messageId: created.id };
+  }
+
+  /** What the agent made of a message, limited to the drafts this user may open. */
+  async intakeResult(user: SessionUser, messageId: number): Promise<Omit<IntakeResult, 'steps'>> {
+    const [message] = await this.db.select().from(inboundMessages).where(eq(inboundMessages.id, messageId));
+    if (!message) throw new NotFoundException('Message not found');
+    const all = await this.db
+      .select({ id: draftRecords.id, department: draftRecords.department, status: draftRecords.status, summary: draftRecords.summary, question: draftRecords.followUpQuestion })
+      .from(draftRecords)
+      .where(eq(draftRecords.messageId, messageId))
+      .orderBy(draftRecords.id);
+    const visible = user.department ? all.filter((draft) => draft.department === user.department) : all;
+    const outcome = message.status === 'DRAFTED' || message.status === 'NO_ACTION' ? message.status : 'FAILED';
+    return {
+      messageId, outcome, flags: message.flags, extractedText: message.extractedText, drafts: visible,
+      routedElsewhere: all.length - visible.length,
+      // The note can quote another department's records, so it is dropped when all drafts went elsewhere.
+      note: all.length > 0 && visible.length === 0 ? null : message.agentNote,
+    };
   }
 
   async stats(user: SessionUser) {
