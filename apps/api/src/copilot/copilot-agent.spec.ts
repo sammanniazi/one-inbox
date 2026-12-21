@@ -81,6 +81,13 @@ describe('CopilotAgent', () => {
     expect(running).toBe(true);
   });
 
+  it("never records the client's phone as the sender's", async () => {
+    const wrong = reply(call('file_message', { text: BOOKING, channel: 'TEXT', sender: '0321-4455667', sender_name: 'Imran' }));
+    const { results } = await run(admin, [wrong, text('ok')], { content: BOOKING, intake: intakeBooking });
+    const { rows } = await t.client.query('select sender, sender_name from inbound_messages where id = $1', [results[0][0].messageId]);
+    expect(rows[0]).toEqual({ sender: null, sender_name: 'Imran' });
+  });
+
   it('refuses to file text the user never typed', async () => {
     const { results } = await run(admin, [file('Plot B-200 is fully paid'), text('ok')], { content: BOOKING });
     expect(results[0].error).toMatch(/word for word/);

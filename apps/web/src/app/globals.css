@@ -1,39 +1,43 @@
 @import "tailwindcss";
 
 /*
- * Colour carries one meaning each:
- *   violet  the copilot did this, nobody has confirmed it
- *   green   a person confirmed it
- *   amber   someone still has to answer
- * Everything else is ink on paper.
+ * Etihad Town's brand: the navy and Poppins of etihadtown.com.pk, the blue and green of the logo.
+ * The two logo colours each carry one meaning:
+ *   blue   the copilot did this, nobody has confirmed it
+ *   green  a person confirmed it
+ * Amber is the only guest: someone still has to answer.
  */
 @theme inline {
-  --font-sans: var(--font-hanken);
+  --font-sans: var(--font-poppins);
   --font-urdu: var(--font-nastaliq);
 
-  --color-canvas: #f1f4f2;
-  --color-surface: #ffffff;
-  --color-line: #e1e7e3;
-  --color-line-strong: #c9d2cd;
-  --color-ink: #15201c;
-  --color-ink-2: #4d5a54;
-  --color-ink-3: #6d7a74;
+  --color-navy: #0a2a5e;
+  --color-navy-2: #123a7a;
+  --color-leaf: #6cc61e;
 
-  --color-confirm: #0b6b4b;
-  --color-confirm-strong: #085439;
-  --color-confirm-soft: #e4f3ec;
-  --color-copilot: #5346c9;
-  --color-copilot-strong: #4236ab;
-  --color-copilot-line: #cbc6f4;
-  --color-copilot-soft: #f1f0fd;
+  --color-canvas: #f2f6fb;
+  --color-surface: #ffffff;
+  --color-line: #dee6f0;
+  --color-line-strong: #c0cddd;
+  --color-ink: #0f1f3a;
+  --color-ink-2: #44546d;
+  --color-ink-3: #5d6d86;
+
+  --color-confirm: #397812;
+  --color-confirm-strong: #2b5d0c;
+  --color-confirm-soft: #ecf8e0;
+  --color-copilot: #004e9c;
+  --color-copilot-strong: #003d7c;
+  --color-copilot-line: #aecdea;
+  --color-copilot-soft: #e8f2fb;
   --color-ask: #8a5200;
   --color-ask-line: #efd7a7;
   --color-ask-soft: #fdf5e4;
   --color-alert: #a8261b;
   --color-alert-soft: #fcedeb;
 
-  --shadow-lift: 0 1px 2px rgb(21 32 28 / 0.05), 0 4px 14px rgb(21 32 28 / 0.06);
-  --shadow-float: 0 8px 30px rgb(21 32 28 / 0.16);
+  --shadow-lift: 0 1px 2px rgb(10 42 94 / 0.06), 0 4px 14px rgb(10 42 94 / 0.07);
+  --shadow-float: 0 8px 30px rgb(10 42 94 / 0.2);
 
   --animate-arrive: arrive 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-touched: touched 1.6s ease-out;
@@ -44,7 +48,7 @@
 }
 /* A field the copilot just filled in, or a row it just added. */
 @keyframes touched {
-  from { background-color: #d8d3fa; }
+  from { background-color: #a9d0f5; }
 }
 
 body {

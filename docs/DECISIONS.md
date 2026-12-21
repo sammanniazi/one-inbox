@@ -55,3 +55,7 @@ The browser calls only `/api/*` on the web app, and Next.js rewrites it to the N
 **Decision:** One screen with queue, record and copilot. The copilot is our own AG-UI agent in NestJS, connected with CopilotKit v2. The web app owns `WorkspaceState`; the agent answers with JSON Patch deltas. The runtime runs inside the API, behind the same session guard, instead of in a Next.js route, so department scoping has one implementation.
 **Rejected:** CopilotKit's built-in agent (it would replace our loop and its tests); state snapshots (they overwrite what staff type during a run); frontend tools that approve (approval must be a person's click).
 **Consequence:** Every change the copilot makes is visible, marked and undoable before it is saved. The runtime adds about 140 MB of memory to the API. Two agents now run for a new message, so filing one in the chat takes a second or two longer than the webhook.
+
+## ADR-016: Etihad Town's brand, with one meaning per colour
+**Decision:** The interface uses the navy and Poppins of etihadtown.com.pk and the official logo. The logo's two colours carry the two states that matter: blue for what the copilot did, green for what a person confirmed. Amber marks a missing answer, and red a rejection or an attack.
+**Consequence:** The logo's bright green (`#6cc61e`) is too light for text, so it is only used as decoration; buttons and text use a darker green. Tokens live in `apps/web/src/app/globals.css`.

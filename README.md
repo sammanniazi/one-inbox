@@ -17,7 +17,7 @@ An AI inbox for a housing society. It reads **WhatsApp text (English, Roman Urdu
 The copilot is built with [CopilotKit](https://www.copilotkit.ai) over the AG-UI protocol, and it works on the same state you see:
 
 - Paste *"Plot A-118 book kar dein…"* and the steps appear live, the record opens and the queue updates.
-- Say *"token 4 lac tha"* and the Token field fills in, in **violet**: the copilot did it, and nothing is saved.
+- Say *"token 4 lac tha"* and the Token field fills in, in **blue**: the copilot did it, and nothing is saved.
 - Type in the form yourself, even while the copilot is working. It sees your unsaved change, and neither side overwrites the other.
 - Say *"approve it"* and you get a card with a button. **Only your click approves.** Green always means a person confirmed it.
 
@@ -214,7 +214,7 @@ npm run dev              # api :4000, web :3000
 
 **Checks:**
 ```
-npm run typecheck && npm run lint && npm test     # 244 unit/integration tests
+npm run typecheck && npm run lint && npm test     # 245 unit/integration tests
 npm run test:e2e -w @one-inbox/api                # HTTP e2e: auth, scoping, approve, upload, copilot, MCP
 npm run eval                                      # accuracy against the real model
 ```
@@ -225,7 +225,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, e2e, build and both
 ---
 
 ## Stack
-- **Web:** Next.js 16 (App Router, Cache Components), React 19, Tailwind 4, CopilotKit v2, Noto Nastaliq Urdu with `dir="auto"` for Urdu text
+- **Web:** Next.js 16 (App Router, Cache Components), React 19, Tailwind 4, CopilotKit v2, Etihad Town brand tokens in `globals.css`, Noto Nastaliq Urdu with `dir="auto"` for Urdu text
 - **API:** NestJS 12 (ESM), Drizzle ORM via `@nestjs/drizzle`, PostgreSQL (`pg_trgm` for fuzzy name matching), jose session JWT in an httpOnly cookie, bcrypt
 - **Copilot:** AG-UI agent behind the CopilotKit runtime, inside NestJS (no CopilotKit cloud, telemetry off)
 - **AI:** OpenAI SDK, Chat Completions with strict function tools, `gpt-4o-transcribe` for speech-to-text, vision on the same model. Providers sit behind `LlmClient` / `SttClient` / `VisionClient` interfaces, so tests use a scripted fake.

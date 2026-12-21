@@ -19,7 +19,7 @@ export function QueueRow({ row, selected, unsaved, showDepartment, onOpen }: Pro
       type="button"
       onClick={onOpen}
       aria-current={selected ? "true" : undefined}
-      className={`w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition-colors ${selected ? "bg-surface shadow-lift" : "hover:bg-surface/60"}`}
+      className={`w-full cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-colors ${selected ? "border-copilot bg-surface shadow-lift" : "border-transparent hover:bg-surface"}`}
     >
       <span className="flex items-center gap-1.5 text-xs text-ink-3">
         <Channel channel={row.channel} iconOnly />

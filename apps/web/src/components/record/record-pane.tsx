@@ -2,9 +2,9 @@
 
 import { DEPARTMENT_NAMES } from "@one-inbox/shared";
 import { CircleCheck, CircleX } from "lucide-react";
-import { Flag, Written } from "@/components/ui/bits";
+import { Flag, StatusPill, Written } from "@/components/ui/bits";
 import type { DraftDetail } from "@/lib/api";
-import { dateTime, hasUrdu, STATUS_LABELS } from "@/lib/format";
+import { dateTime, hasUrdu } from "@/lib/format";
 import { useRecordForm, useWorkspace } from "@/lib/workspace";
 import { DecisionBar } from "./decision-bar";
 import { Evidence, History } from "./evidence";
@@ -30,13 +30,13 @@ function RecordSheet({ detail }: { detail: DraftDetail }) {
 
   return (
     <article aria-label={`${DEPARTMENT_NAMES[draft.department]} record`} className="flex h-full min-h-0 flex-col">
-      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="mx-auto max-w-2xl space-y-5 px-5 py-6 sm:px-8">
           <header>
-            <p className="flex items-baseline justify-between gap-3 text-sm text-ink-2">
+            <div className="flex items-center justify-between gap-3 text-sm font-medium text-copilot">
               {DEPARTMENT_NAMES[draft.department]}
-              <span className={`text-xs font-medium ${draft.status === "NEEDS_INFO" ? "text-ask" : "text-ink-3"}`}>{STATUS_LABELS[draft.status]}</span>
-            </p>
+              <StatusPill status={draft.status} />
+            </div>
             <h1 dir="auto" className={`mt-1 text-xl leading-snug font-semibold tracking-tight text-balance ${hasUrdu(draft.summary) ? "urdu" : ""}`}>{draft.summary ?? "Record without a summary"}</h1>
             {draft.flags.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{draft.flags.map((flag) => <Flag key={flag} flag={flag} />)}</div>}
             {draft.flags.includes("possible_injection") && (

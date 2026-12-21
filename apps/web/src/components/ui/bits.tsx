@@ -1,6 +1,6 @@
-import type { MessageChannel } from "@one-inbox/shared";
+import type { MessageChannel, RecordStatus } from "@one-inbox/shared";
 import { FileImage, Landmark, Mail, MessageCircle, Mic, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
-import { FLAG_LABELS, hasUrdu, sentenceCase } from "@/lib/format";
+import { FLAG_LABELS, hasUrdu, sentenceCase, STATUS_LABELS } from "@/lib/format";
 
 const CHANNELS: Record<MessageChannel, { label: string; icon: LucideIcon }> = {
   TEXT: { label: "WhatsApp", icon: MessageCircle },
@@ -40,14 +40,13 @@ export function Written({ text, className = "" }: { text: string; className?: st
   );
 }
 
-export function Logo({ className = "size-7" }: { className?: string }) {
-  // Six plots on a map, one of them being worked on.
-  return (
-    <svg viewBox="0 0 28 28" className={className} aria-hidden>
-      <rect width="28" height="28" rx="7" fill="var(--color-ink)" />
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <rect key={i} x={6 + (i % 3) * 5.75} y={8 + Math.floor(i / 3) * 6.5} width="4.5" height="5.25" rx="1" fill={i === 4 ? "#9d93f5" : "#fff"} />
-      ))}
-    </svg>
-  );
-}
+const PILLS: Record<RecordStatus, string> = {
+  PENDING_REVIEW: "bg-copilot-soft text-copilot-strong",
+  NEEDS_INFO: "bg-ask-soft text-ask",
+  APPROVED: "bg-confirm-soft text-confirm-strong",
+  REJECTED: "bg-canvas text-ink-2",
+};
+
+export const StatusPill = ({ status }: { status: RecordStatus }) => (
+  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${PILLS[status]}`}>{STATUS_LABELS[status]}</span>
+);

@@ -12,7 +12,7 @@ const EditResult = z.object({
   changed: z.array(z.object({ field: z.string(), before: z.unknown(), after: z.unknown() })),
 });
 
-/** What the copilot changed in the form. The form shows the same edits, in the same violet. */
+/** What the copilot changed in the form. The form shows the same edits, in the same blue. */
 export function EditCard({ result }: { result: string | undefined }) {
   const parsed = EditResult.safeParse(parseJson(result));
   if (!parsed.success) return null;

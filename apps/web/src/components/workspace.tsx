@@ -4,6 +4,7 @@ import { FileText, Inbox, Sparkles, type LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useState } from "react";
 import { useWorkspace, WorkspaceProvider } from "@/lib/workspace";
+import { AppHeader } from "./app-header";
 import { QueuePane } from "./queue/queue-pane";
 import { RecordPane } from "./record/record-pane";
 import { Toast } from "./ui/toast";
@@ -43,14 +44,15 @@ function Panes() {
   const visible = (name: Pane) => (pane === name ? "" : "max-lg:hidden");
   return (
     <div className="flex h-dvh flex-col">
-      <main className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[18.5rem_minmax(0,1fr)_23rem] 2xl:grid-cols-[20rem_minmax(0,1fr)_27rem]">
+      <AppHeader />
+      <main className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[18.5rem_minmax(0,1fr)_23rem] 2xl:grid-cols-[21rem_minmax(0,1fr)_28rem]">
         <Column className={visible("queue")}><QueuePane /></Column>
         <Column className={`bg-surface lg:border-x lg:border-line ${visible("record")}`}><RecordPane /></Column>
         <Column className={visible("copilot")}><CopilotPane /></Column>
       </main>
       <nav aria-label="Panes" className="flex border-t border-line bg-surface lg:hidden">
         {TABS.map(({ pane: name, label, icon: Icon }) => (
-          <button key={name} type="button" aria-pressed={pane === name} onClick={() => setPane(name)} className={`flex flex-1 cursor-pointer flex-col items-center gap-0.5 py-2 text-xs font-medium ${pane === name ? (name === "copilot" ? "text-copilot" : "text-ink") : "text-ink-3"}`}>
+          <button key={name} type="button" aria-pressed={pane === name} onClick={() => setPane(name)} className={`flex flex-1 cursor-pointer flex-col items-center gap-0.5 py-2 text-xs font-medium ${pane === name ? "text-copilot" : "text-ink-3"}`}>
             <Icon className="size-5" aria-hidden />{label}
           </button>
         ))}

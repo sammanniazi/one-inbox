@@ -3,7 +3,7 @@
 import { Department, DEPARTMENT_NAMES } from "@one-inbox/shared";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Logo } from "@/components/ui/bits";
+import { BrandLogo, Sweep } from "@/components/ui/brand";
 import { api, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
@@ -35,11 +35,18 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10">
-      <Logo className="size-11" />
-      <h1 className="mt-5 text-3xl font-semibold tracking-tight">One Inbox</h1>
-      <p className="mt-2 text-ink-2">Every message Etihad Town receives, turned into a record for the right department.</p>
-      <form onSubmit={submit} className="mt-8 space-y-4">
+    <main className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-1">
+      <section className="relative overflow-hidden bg-navy px-6 pt-8 pb-24 text-white lg:flex lg:flex-col lg:px-14 lg:py-12">
+        <Sweep className="inset-x-0 bottom-0 h-20 w-full lg:h-64" />
+        <BrandLogo className="relative h-10 self-start lg:h-14" />
+        <div className="relative mt-8 lg:my-auto lg:pb-52">
+          <h1 className="max-w-lg text-2xl leading-tight font-semibold text-balance lg:text-[2.75rem] lg:leading-[1.15]">Every message, on the right desk</h1>
+          <p className="mt-3 max-w-md text-sm text-white/85 lg:mt-5 lg:text-base">WhatsApp, voice notes, deposit slips, bank SMS and email become records for your department. You check them, and you approve them.</p>
+        </div>
+      </section>
+      <section className="mx-auto flex w-full max-w-sm flex-col justify-center px-5 py-10">
+        <h2 className="text-xl font-semibold">Sign in to One Inbox</h2>
+      <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block text-sm font-medium">
           Sign in as
           <select value={email} onChange={(e) => setEmail(e.target.value)} className="field mt-1.5 h-11 cursor-pointer font-normal">
@@ -51,9 +58,10 @@ export default function LoginPage() {
           <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="field mt-1.5 h-11 font-normal" />
         </label>
         {error && <p role="alert" className="text-sm text-alert">{error}</p>}
-        <button className="btn-confirm h-11 w-full" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>
+        <button className="btn h-11 w-full bg-copilot text-white hover:bg-copilot-strong" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>
       </form>
       <p className="mt-4 text-xs text-ink-3">All test accounts share the password sent with the submission.</p>
+      </section>
     </main>
   );
 }

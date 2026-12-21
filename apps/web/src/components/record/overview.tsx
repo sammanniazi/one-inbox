@@ -1,6 +1,7 @@
 "use client";
 
 import { Department, DEPARTMENT_NAMES } from "@one-inbox/shared";
+import { Sweep } from "@/components/ui/brand";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -17,18 +18,23 @@ export function Overview() {
 
   return (
     <div className="thin-scroll h-full overflow-y-auto">
-      <div className="mx-auto max-w-xl px-5 py-12 sm:px-8 sm:py-16">
-        <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
-          {review === 0 ? "Nothing is waiting for you" : `${review} ${review === 1 ? "record is" : "records are"} ready for you to check`}
-        </h1>
-        <p className="mt-2 max-w-md text-ink-2">
-          {asking > 0 && `${asking} more ${asking === 1 ? "needs" : "need"} an answer from the sender. `}
-          Nothing becomes final until you approve it.
-        </p>
-        {first && <button type="button" onClick={() => open(first.id)} className="btn-confirm mt-5">Start reviewing</button>}
+      <div className="mx-auto max-w-3xl px-4 py-5 sm:px-8 sm:py-8">
+        <section className="relative overflow-hidden rounded-2xl bg-navy px-6 pt-8 pb-28 text-white sm:px-8 sm:pt-10">
+          <Sweep className="inset-x-0 bottom-0 h-24 w-full" />
+          <div className="relative">
+            <h1 className="max-w-md text-2xl leading-tight font-semibold text-balance">
+              {review === 0 ? "Nothing is waiting for you" : `${review} ${review === 1 ? "record is" : "records are"} ready for you to check`}
+            </h1>
+            <p className="mt-2 max-w-md text-sm text-white/85">
+              {asking > 0 && `${asking} more ${asking === 1 ? "needs" : "need"} an answer from the sender. `}
+              Nothing becomes final until you approve it.
+            </p>
+            {first && <button type="button" onClick={() => open(first.id)} className="btn mt-5 bg-white text-navy hover:bg-copilot-soft focus-visible:outline-white">Start reviewing</button>}
+          </div>
+        </section>
 
-        {!user?.department && stats.length > 0 && (
-          <table className="mt-10 w-full text-sm">
+        {!user?.department && (
+          <table className="mt-6 w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-ink-3">
                 <th scope="col" className="py-2 text-left font-medium">Department</th>
@@ -41,9 +47,9 @@ export function Overview() {
               {Department.options.map((department) => (
                 <tr key={department} className="border-b border-line">
                   <th scope="row" className="py-2.5 text-left font-medium">
-                    <button type="button" onClick={() => setView({ department, status: "OPEN" })} className="cursor-pointer underline-offset-4 hover:underline">{DEPARTMENT_NAMES[department]}</button>
+                    <button type="button" onClick={() => setView({ department, status: "OPEN" })} className="cursor-pointer text-left underline-offset-4 hover:text-copilot hover:underline">{DEPARTMENT_NAMES[department]}</button>
                   </th>
-                  <Count value={count("PENDING_REVIEW", department)} />
+                  <Count value={count("PENDING_REVIEW", department)} className="font-medium text-copilot" />
                   <Count value={count("NEEDS_INFO", department)} className="text-ask" />
                   <Count value={count("APPROVED", department)} className="text-confirm" />
                 </tr>

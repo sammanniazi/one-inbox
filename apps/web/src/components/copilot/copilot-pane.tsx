@@ -30,42 +30,56 @@ export function CopilotPane() {
 function Conversation({ onNewChat }: { onNewChat: () => void }) {
   useToolViews();
   const { messages, running, error, send, stop, retry } = useCopilot();
-  const end = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
   const empty = messages.length === 0;
-  const last = messages.at(-1);
-  const progress = `${messages.length}:${typeof last?.content === "string" ? last.content.length : 0}:${running}`;
 
+  // Follows the conversation as it grows, unless the reader has scrolled up to look at something.
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [progress]);
+    const content = thread.current;
+    const scroller = content?.parentElement;
+    if (!content || !scroller) return;
+    let following = true;
+    const onScroll = () => { following = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; };
+    const observer = new ResizeObserver(() => { if (following) scroller.scrollTop = scroller.scrollHeight; });
+    observer.observe(content);
+    observer.observe(scroller);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => { observer.disconnect(); scroller.removeEventListener("scroll", onScroll); };
+  }, []);
+
+  // Sending always returns to the newest message.
+  useEffect(() => {
+    if (running) thread.current?.parentElement?.scrollTo({ top: thread.current.scrollHeight });
+  }, [running]);
 
   return (
     <section aria-label="Copilot" className="flex h-full min-h-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 pr-3 pl-5">
+      <header className="flex h-12 shrink-0 items-center gap-2 pr-3 pl-5">
         <Sparkles className="size-4 text-copilot" aria-hidden />
         <h2 className="text-sm font-semibold">Copilot</h2>
         {!empty && (
           <button type="button" disabled={running} onClick={onNewChat} className="icon-btn ml-auto hover:bg-surface" title="New chat" aria-label="New chat"><SquarePen className="size-4" aria-hidden /></button>
         )}
       </header>
-      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-        {empty ? (
-          <div className="flex min-h-full flex-col justify-end pt-6"><Starters onSend={send} /></div>
-        ) : (
-          <div data-copilotkit>
-            <CopilotChatMessageView
-              className="copilot-messages" messages={messages} isRunning={running} toolCallDisplay="separate"
-              userMessage={UserMessage as never} assistantMessage={{ toolbarVisible: false }} cursor={Thinking as never}
-            />
-          </div>
-        )}
-        {error && !running && (
-          <div role="alert" className="mt-4 rounded-xl bg-alert-soft p-3 text-sm text-alert">
-            <p>That did not go through. {error}</p>
-            <button type="button" onClick={() => void retry()} className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 font-medium underline-offset-2 hover:underline"><RotateCcw className="size-3.5" aria-hidden />Try again</button>
-          </div>
-        )}
-        <div ref={end} />
+      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-5">
+        <div ref={thread} className="flex min-h-full flex-col pb-4">
+          {empty ? (
+            <div className="mt-auto pt-6"><Starters onSend={send} /></div>
+          ) : (
+            <div data-copilotkit>
+              <CopilotChatMessageView
+                className="copilot-messages" messages={messages} isRunning={running} toolCallDisplay="separate"
+                userMessage={UserMessage as never} assistantMessage={{ toolbarVisible: false }} cursor={Thinking as never}
+              />
+            </div>
+          )}
+          {error && !running && (
+            <div role="alert" className="mt-4 rounded-xl bg-alert-soft p-3 text-sm text-alert">
+              <p>That did not go through. {error}</p>
+              <button type="button" onClick={() => void retry()} className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 font-medium underline-offset-2 hover:underline"><RotateCcw className="size-3.5" aria-hidden />Try again</button>
+            </div>
+          )}
+        </div>
       </div>
       <div className="px-3 pb-3">
         <Looking running={running} onAsk={(text) => send(text)} />

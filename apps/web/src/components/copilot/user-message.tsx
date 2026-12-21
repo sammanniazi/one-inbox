@@ -7,7 +7,7 @@ export function UserMessage({ message }: { message: Message }) {
   return (
     <div className="animate-arrive ml-auto flex w-fit max-w-[88%] flex-col items-end gap-2">
       {parts.map((part, index) => {
-        if (part.type === "text") return <Written key={index} text={part.text} className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-sm text-white" />;
+        if (part.type === "text") return <Written key={index} text={part.text} className="rounded-2xl rounded-br-md bg-navy px-3.5 py-2 text-sm text-white" />;
         if (!("source" in part) || part.source?.type !== "url") return null;
         const url = part.source.value;
         if (part.type === "audio") return <audio key={index} controls preload="metadata" src={url} className="h-10 w-64 max-w-full" />;

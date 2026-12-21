@@ -1,9 +1,8 @@
 "use client";
 
 import { Department, DEPARTMENT_NAMES, type QueueView, type ViewStatus } from "@one-inbox/shared";
-import { LogOut, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Logo } from "@/components/ui/bits";
 import type { DraftRow } from "@/lib/api";
 import { isOpen } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -18,7 +17,7 @@ const VIEWS: { status: ViewStatus; label: string }[] = [
 ];
 
 export function QueuePane() {
-  const { user, logout } = useSession();
+  const { user } = useSession();
   const { state, rows, stats, queueError, setView } = useWorkspace();
   const { view } = state;
   // Remembers the view it was opened over: when the copilot changes the view, the queue comes back by itself.
@@ -30,18 +29,7 @@ export function QueuePane() {
 
   return (
     <nav aria-label="Queue" className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
-        <Logo />
-        <div className="min-w-0 leading-tight">
-          <p className="text-[15px] font-semibold tracking-tight">One Inbox</p>
-          <p className="truncate text-xs text-ink-3">{user?.department ? DEPARTMENT_NAMES[user.department] : "All departments"}</p>
-        </div>
-        <button type="button" onClick={() => void logout()} className="icon-btn ml-auto hover:bg-surface" title={`Sign out ${user?.name ?? ""}`} aria-label="Sign out">
-          <LogOut className="size-4" aria-hidden />
-        </button>
-      </div>
-
-      <div className="space-y-2 px-3 pb-2">
+      <div className="space-y-2 px-3 pt-4 pb-2">
         <label className="relative block">
           <span className="sr-only">Search records</span>
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-ink-3" aria-hidden />
@@ -58,7 +46,7 @@ export function QueuePane() {
             </select>
           </label>
         )}
-        <div className="flex gap-0.5 rounded-lg bg-line/70 p-0.5 text-[13px]" role="group" aria-label="Show">
+        <div className="flex gap-0.5 rounded-lg bg-line/70 p-0.5 text-xs" role="group" aria-label="Show">
           {VIEWS.map(({ status, label }) => (
             <ViewButton key={status} active={!unfiled && view.status === status} onClick={() => setView({ status })}>{label}</ViewButton>
           ))}
@@ -75,7 +63,7 @@ export function QueuePane() {
 
 function ViewButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-pressed={active} onClick={onClick} className={`flex-1 cursor-pointer rounded-md px-1 py-1 font-medium whitespace-nowrap transition-colors ${active ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink"}`}>
+    <button type="button" aria-pressed={active} onClick={onClick} className={`flex-1 cursor-pointer rounded-md px-1 py-1 font-medium whitespace-nowrap transition-colors ${active ? "bg-surface text-copilot shadow-sm" : "text-ink-2 hover:text-ink"}`}>
       {children}
     </button>
   );

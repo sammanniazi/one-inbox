@@ -65,6 +65,8 @@ const fileMessage = tool({
     if (text && !userTexts.some((typed) => squash(typed).includes(squash(text)))) {
       return { error: 'text must be copied word for word from what the user sent. Copy it again without changes.' };
     }
+    // A contact written inside the message belongs to whoever the message talks about, such as the client.
+    const sender = input.sender && !squash(text ?? '').includes(squash(input.sender)) ? input.sender : null;
     const files = uploads.length > 0 ? uploads : [null];
     const results: IntakeResult[] = [];
     for (const upload of files) {
@@ -74,7 +76,7 @@ const fileMessage = tool({
       const messageId = await inbox.createAndProcess(
         {
           channel: upload ? (upload.mimeType.startsWith('audio/') ? 'VOICE' : 'IMAGE') : input.channel,
-          sender: input.sender,
+          sender,
           senderName: input.sender_name,
           text,
           file: upload && { fileName: upload.fileName, mimeType: upload.mimeType, stored: upload },
