@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
 import { AiModule } from './ai/ai.module.js';
 import { AuthController } from './auth/auth.controller.js';
+import { CopilotController } from './copilot/copilot.controller.js';
 import { DatabaseModule } from './db/database.module.js';
 import { DraftsController } from './drafts/drafts.controller.js';
 import { DraftsService } from './drafts/drafts.service.js';
@@ -27,7 +28,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'api',
     }),
   ],
-  controllers: [HealthController, AuthController, DraftsController, MessagesController, McpController],
+  controllers: [HealthController, AuthController, DraftsController, MessagesController, McpController, CopilotController],
   providers: [StorageService, InboxService, DraftsService],
 })
 export class AppModule {}

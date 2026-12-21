@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Department } from './index.js';
+import type { Department } from './enums.js';
 import { limitedText, RECORD_SCHEMAS } from './records.js';
 
 /** Flags the agent may raise. The server adds the rest from its own checks. */

@@ -26,6 +26,8 @@
     "demo": "node --env-file-if-exists=../../.env dist/demo.js"
   },
   "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@copilotkit/runtime": "1.93.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
@@ -37,11 +39,12 @@
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
+    "fast-json-patch": "^3.2.0",
     "jose": "^6.3.1",
     "openai": "^7.80.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "7.8.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

@@ -1,4 +1,4 @@
-import type { Department, MessageChannel, RecordStatus } from "@one-inbox/shared";
+import type { Department, MessageChannel, ProcessingStatus, RecordStatus } from "@one-inbox/shared";
 
 export type { Department, MessageChannel, RecordStatus };
 
@@ -101,59 +101,24 @@ export interface DraftDetail {
   siblings: { id: number; department: Department; status: RecordStatus }[];
 }
 
-export const DEPARTMENT_LABELS: Record<Department, string> = {
-  SALES: "Sales",
-  FINANCE: "Finance",
-  RECOVERY: "Recovery",
-  CUSTOMER_SERVICE: "Customer Service & Complaints",
-  MARKETING_LEADS: "Marketing & Leads",
-  FILE_TRANSFER_POSSESSION: "File Transfer & Possession",
-};
-
-export const DEPARTMENT_SHORT: Record<Department, string> = {
-  SALES: "Sales",
-  FINANCE: "Finance",
-  RECOVERY: "Recovery",
-  CUSTOMER_SERVICE: "Complaints",
-  MARKETING_LEADS: "Leads",
-  FILE_TRANSFER_POSSESSION: "Transfer",
-};
-
-export const STATUS_LABELS: Record<RecordStatus, string> = {
-  NEEDS_INFO: "Needs info",
-  PENDING_REVIEW: "To review",
-  APPROVED: "Approved",
-  REJECTED: "Rejected",
-};
-
-export const FLAG_LABELS: Record<string, string> = {
-  possible_injection: "Hidden instructions",
-  possible_duplicate: "Possible duplicate",
-  unverified_owner: "Owner not verified",
-  unverified_dealer: "Dealer not verified",
-  owner_mismatch: "Owner ≠ plot owner",
-  name_mismatch: "Name mismatch",
-};
-
-export const CHANNEL_LABELS: Record<MessageChannel, string> = {
-  TEXT: "WhatsApp",
-  VOICE: "Voice note",
-  IMAGE: "Image",
-  SMS: "SMS",
-  EMAIL: "Email",
-};
-
-export const hasUrdu = (text: string | null | undefined) => /[؀-ۿ]/.test(text ?? "");
-
-export function timeAgo(iso: string): string {
-  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return new Date(iso).toLocaleDateString("en-PK", { day: "numeric", month: "short" });
+/** A message as admins see it, including the ones that produced no record. */
+export interface MessageRow {
+  id: number;
+  channel: MessageChannel;
+  sender: string | null;
+  senderName: string | null;
+  rawText: string | null;
+  extractedText: string | null;
+  status: ProcessingStatus;
+  flags: string[];
+  agentNote: string | null;
+  receivedAt: string;
 }
 
-export const humanize = (key: string) =>
-  key.replace(/_pkr$/, "").replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase()) + (key.endsWith("_pkr") ? " (PKR)" : "");
+export interface Stat {
+  department: Department;
+  status: RecordStatus;
+  count: number;
+}
 
-export const formatPkr = (value: unknown) => (typeof value === "number" ? `Rs ${value.toLocaleString("en-PK")}` : "—");
+export const errorText = (error: unknown) => (error instanceof ApiError ? error.message : "Could not reach the server. Check your connection and try again.");

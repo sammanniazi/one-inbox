@@ -52,7 +52,13 @@ export interface AgentResult {
   usage: LlmUsage & { steps: number; ms: number; model: string; promptVersion: string };
 }
 
+/** A tool call starting or ending, for callers that show the run live. */
+export type AgentProgress =
+  | { readonly phase: 'start'; readonly id: string; readonly tool: string; readonly input: unknown }
+  | { readonly phase: 'end'; readonly id: string; readonly tool: string; readonly entry: TraceEntry };
+
 export interface AgentDeps {
+  readonly onProgress?: (progress: AgentProgress) => void;
   readonly db: Database;
   readonly llm: LlmClient;
   /** Today in Pakistan as YYYY-MM-DD; injected so evals can fix the date. */
@@ -146,6 +152,7 @@ export async function runAgent(deps: AgentDeps, message: AgentMessage): Promise<
         response.toolCalls.map(async (call) => {
           const t0 = Date.now();
           const entry: TraceEntry = { step, tool: call.name, input: safeJson(call.arguments), ms: 0 };
+          deps.onProgress?.({ phase: 'start', id: call.id, tool: call.name, input: entry.input });
           try {
             if (call.name === 'finish') {
               finish = FinishInput.parse(entry.input);
@@ -164,6 +171,7 @@ export async function runAgent(deps: AgentDeps, message: AgentMessage): Promise<
           }
           entry.ms = Date.now() - t0;
           trace.push(entry);
+          deps.onProgress?.({ phase: 'end', id: call.id, tool: call.name, entry });
           return { call, entry };
         }),
       );
@@ -229,7 +237,7 @@ async function finalize(
   };
 }
 
-function safeJson(text: string): unknown {
+export function safeJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -237,7 +245,7 @@ function safeJson(text: string): unknown {
   }
 }
 
-function describeError(error: unknown): string {
+export function describeError(error: unknown): string {
   if (error instanceof z.ZodError) {
     return `Invalid arguments: ${error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ')}`;
   }

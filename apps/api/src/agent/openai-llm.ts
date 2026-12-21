@@ -1,7 +1,7 @@
 import OpenAI, { toFile } from 'openai';
 import type { ReasoningEffort } from 'openai/resources/shared';
-import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions';
-import type { ChatMessage, LlmClient, LlmResponse, SttClient, ToolSpec, VisionClient } from './llm.js';
+import type { ChatCompletionCreateParamsNonStreaming, ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions';
+import type { ChatMessage, ChatOptions, LlmClient, LlmResponse, SttClient, ToolSpec, VisionClient } from './llm.js';
 
 export interface OpenAiConfig {
   apiKey: string;
@@ -26,8 +26,9 @@ class OpenAiLlm implements LlmClient {
     private readonly reasoningEffort: ReasoningEffort,
   ) {}
 
-  async chat(messages: readonly ChatMessage[], tools: readonly ToolSpec[]): Promise<LlmResponse> {
-    const completion = await this.client.chat.completions.create({
+  async chat(messages: readonly ChatMessage[], tools: readonly ToolSpec[], options: ChatOptions = {}): Promise<LlmResponse> {
+    const { onText, signal } = options;
+    const request: ChatCompletionCreateParamsNonStreaming = {
       model: this.model,
       messages: messages.map(toOpenAiMessage),
       ...(this.reasoningEffort && { reasoning_effort: this.reasoningEffort }),
@@ -40,7 +41,13 @@ class OpenAiLlm implements LlmClient {
         ),
         parallel_tool_calls: true,
       }),
-    });
+    };
+    const completion = onText
+      ? await this.client.chat.completions
+          .stream({ ...request, stream: true, stream_options: { include_usage: true } }, { signal })
+          .on('content', onText)
+          .finalChatCompletion()
+      : await this.client.chat.completions.create(request, { signal });
     const message = completion.choices[0]?.message;
     return {
       content: message?.content ?? null,

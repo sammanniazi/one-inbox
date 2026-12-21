@@ -1,43 +1,10 @@
-import { RECORD_SCHEMAS, type Department } from '@one-inbox/shared';
 import { createToolTest, type ToolTest } from '../../test/support/tool-test.js';
 import { renderMessage, runAgent, toolSpecs, type AgentMessage } from './agent.js';
 import { detectInjection } from './injection.js';
-import type { ChatMessage, LlmClient, LlmResponse, ToolCall } from './llm.js';
+import { call, draftArgs, lastResult, reply, scripted, text } from '../../test/support/scripted-llm.js';
+import type { LlmClient } from './llm.js';
 import { TOOLS } from '../tools/registry.js';
 import { PROMPT_VERSION } from './prompt.js';
-
-type Step = (history: readonly ChatMessage[]) => LlmResponse;
-
-/** A fake model that plays back a script; each step can read earlier tool results. */
-function scripted(steps: Step[]): LlmClient & { calls: number } {
-  const llm = {
-    model: 'scripted-test-model',
-    calls: 0,
-    async chat(history: readonly ChatMessage[]) {
-      const step = steps[llm.calls++];
-      if (!step) throw new Error('script exhausted');
-      return step(history);
-    },
-  };
-  return llm;
-}
-
-let callId = 0;
-const call = (name: string, args: object): ToolCall => ({ id: `call_${++callId}`, name, arguments: JSON.stringify(args) });
-const reply = (...toolCalls: ToolCall[]): Step => () => ({ content: null, toolCalls, usage: { inputTokens: 10, outputTokens: 5 } });
-const text = (content: string): Step => () => ({ content, toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 } });
-/** Last JSON tool result in the conversation. */
-const lastResult = (history: readonly ChatMessage[]) => {
-  const tool = [...history].reverse().find((m) => m.role === 'tool');
-  return JSON.parse((tool as { content: string }).content);
-};
-const blank = (department: Department) =>
-  Object.fromEntries(Object.keys(RECORD_SCHEMAS[department].shape).map((key) => [key, null]));
-const draftArgs = (department: Department, fields: object, rest: object = {}) => ({
-  record: { department, fields: { ...blank(department), ...fields } },
-  plot_id: null, owner_id: null, dealer_id: null, customer_id: null,
-  summary: 'Test', confidence: 0.9, follow_up_question: null, flags: [], ...rest,
-});
 
 describe('runAgent', () => {
   let t: ToolTest;

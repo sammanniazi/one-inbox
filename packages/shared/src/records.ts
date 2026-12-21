@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Department } from './index.js';
+import type { Department } from './enums.js';
 
 /** `A-118`: block letter, dash, plot number. */
 export const PlotCode = z.string().regex(/^[A-Z]-\d{1,4}$/);

@@ -34,9 +34,16 @@ export interface LlmResponse {
   readonly usage: LlmUsage;
 }
 
+export interface ChatOptions {
+  /** Called with each piece of assistant text as it is written. */
+  readonly onText?: (delta: string) => void;
+  /** Stops the request, e.g. when the user presses stop. */
+  readonly signal?: AbortSignal;
+}
+
 export interface LlmClient {
   readonly model: string;
-  chat(messages: readonly ChatMessage[], tools: readonly ToolSpec[]): Promise<LlmResponse>;
+  chat(messages: readonly ChatMessage[], tools: readonly ToolSpec[], options?: ChatOptions): Promise<LlmResponse>;
 }
 
 export interface SttClient {

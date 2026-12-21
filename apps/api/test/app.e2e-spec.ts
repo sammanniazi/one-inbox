@@ -39,6 +39,43 @@ describe('One Inbox API (e2e)', () => {
     await t.close();
   });
 
+  describe('copilot', () => {
+    const run = (cookie = '') =>
+      http().post('/copilotkit/agent/default/run').set('Cookie', cookie).set('Accept', 'text/event-stream').send({
+        threadId: 't', runId: 'r', state: {}, tools: [], context: [], forwardedProps: {}, messages: [{ id: '1', role: 'user', content: 'hi' }],
+      });
+
+    it('needs a session', async () => {
+      await run().expect(401);
+      await http().get('/copilotkit/info').expect(401);
+      await http().post('/copilot/uploads').expect(401);
+    });
+
+    it('streams AG-UI events that a proxy may not hold back', async () => {
+      const res = await run(await login('sales@oneinbox.test')).expect(200);
+      expect(res.headers['content-type']).toContain('text/event-stream');
+      expect(res.headers['cache-control']).toContain('no-transform');
+      expect(res.text).toContain('RUN_STARTED');
+      expect(res.text).toContain('RUN_ERROR'); // the model is stubbed to fail here
+    });
+
+    it('does not expose the runtime routes the chat does not use', async () => {
+      const cookie = await login('sales@oneinbox.test');
+      for (const path of ['threads', 'threads/t/messages', 'cpk-debug-events', 'memories']) await http().get(`/copilotkit/${path}`).set('Cookie', cookie).expect(404);
+    });
+
+    it('keeps an uploaded photo private to the person who attached it', async () => {
+      const [sales, finance] = [await login('sales@oneinbox.test'), await login('finance@oneinbox.test')];
+      const png = { filename: 'slip.png', contentType: 'image/png' };
+      const { body } = await http().post('/copilot/uploads').set('Cookie', sales).attach('file', Buffer.from('png'), png).expect(201);
+      const path = body.url.replace('/api', '');
+      const res = await http().get(path).set('Cookie', sales).expect(200);
+      expect(res.headers['cache-control']).toBe('private, no-cache');
+      await http().get(path).set('Cookie', finance).expect(404);
+      await http().post('/copilot/uploads').set('Cookie', sales).attach('file', Buffer.from('<x>'), { filename: 'x.html', contentType: 'text/html' }).expect(400);
+    });
+  });
+
   it('reports health', async () => {
     const res = await http().get('/health').expect(200);
     expect(res.body).toMatchObject({ status: 'ok', database: 'ok' });

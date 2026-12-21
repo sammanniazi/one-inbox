@@ -7,8 +7,10 @@
  * Every test login uses DEMO_PASSWORD (default "oneinbox-demo"). Local demo only.
  */
 import { getDrizzleToken } from '@nestjs/drizzle';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { AppModule } from './app.module.js';
+import { configureApp } from './configure-app.js';
 import { createMemoryDb } from './db/memory-db.js';
 import { seedDatabase } from './db/seed/seed-database.js';
 
@@ -20,7 +22,7 @@ const module = await Test.createTestingModule({ imports: [AppModule] })
   .overrideProvider(getDrizzleToken())
   .useValue(memory.db)
   .compile();
-const app = module.createNestApplication();
-app.enableCors({ origin: (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(','), credentials: true });
+const app = module.createNestApplication<NestExpressApplication>();
+configureApp(app);
 await app.listen(process.env.PORT ?? 4000);
 console.log(`Demo API on http://localhost:${process.env.PORT ?? 4000}`);

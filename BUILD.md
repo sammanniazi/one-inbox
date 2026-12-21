@@ -25,7 +25,7 @@ Run `/clear` before starting the next part.
 | 7 | API with login per department, and edit / approve / reject / re-route drafts | ✅ done (e2e + `drafts.service.spec.ts`) |
 | 8 | Next.js inbox: list, record detail beside the original message, edit, approve | ✅ done (checked in browser, desktop + phone) |
 | 9 | Docker Compose full stack + deploy live | 🟡 Docker Compose, CI and `render.yaml` ready; **you deploy** |
-| 10 | README, video, submit | 🟡 README + `docs/VIDEO_SCRIPT.md` ready; **you record and submit** |
+| 10 | README, video, submit | 🟡 README ready; walkthrough video recorded by hand |
 
 ## One check before submitting
 
